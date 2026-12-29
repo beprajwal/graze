@@ -41,7 +41,7 @@ graze schema reports
 graze query reports 'SELECT region, count(*) FROM orders GROUP BY region'
 ```
 
-The last command publishes the result directly into the open window. Use `graze preview` for intermediate queries. Agents can inspect the highlighted cells with `graze selection` or export a published result with `graze export csv > orders.csv`. See [AGENTS.md](AGENTS.md) for details. Use the same `GRAZE_HOME` for the CLI and window. Data defaults to `~/.graze` with a fallback to an existing `~/.quill`.
+The last command publishes the result directly into the open window. Use `graze preview` for intermediate queries. Agents can inspect the highlighted cells with `graze selection` or export a published result with `graze export csv > orders.csv`. See [AGENTS.md](AGENTS.md) for details. Use the same `GRAZE_HOME` for the CLI and window. Data defaults to `~/.graze`. To open a legacy workspace explicitly, run `GRAZE_HOME="$HOME/.quill" graze`.
 
 ## Themes
 
@@ -130,3 +130,9 @@ scripts/package.sh
 The integration tests generate synthetic data in temporary workspaces. It is excluded from release builds. Run `python3 test/postgres_ssh.py` on macOS with PostgreSQL command line tools and OpenSSH to exercise two managed forwards and an independent forward.
 
 Blood's theme uses the [Blood palette and droplet](https://blood-lang.org). See [Blood's license](BLOOD-LICENSE.txt), the [JetBrains Mono license](assets/fonts/OFL.txt), [Neovim license](assets/NVIM-LICENSE.txt) and [SQL grammar license](assets/SQL-LICENSE.txt).
+
+## Releases
+
+Push a stable tag such as `v0.1.1` to publish. [Packages](https://github.com/beprajwal/graze/actions/workflows/packages.yml) uses the tag for the CLI, app metadata and archive names. Both platforms must build and pass the packaged tests before GitHub publishes the two archives and `SHA256SUMS`. Each archive must stay under 5 MiB. Main branch builds and manual runs produce a downloadable test bundle without publishing.
+
+The [Homebrew tap](https://github.com/beprajwal/homebrew-tap/actions/workflows/update-graze.yml) checks hourly for new releases. It verifies both archives before updating the cask and formula together. Each workflow uses its own repository token. macOS builds use ad-hoc signing and still require user approval if Gatekeeper blocks first launch.

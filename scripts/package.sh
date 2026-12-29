@@ -1,7 +1,12 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-version=0.1.0
+version=${GRAZE_VERSION:-$(./graze --version | cut -d ' ' -f 2)}
+case "$version" in *[!0-9.]*) echo 'Invalid version' >&2; exit 1;; esac
+if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+  echo "Expected a numeric release version (x.y.z). Set GRAZE_VERSION for a shallow checkout." >&2
+  exit 1
+fi
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64)
     platform=macos-arm64
@@ -26,7 +31,8 @@ if [ "$platform" = macos-arm64 ]; then
   app=$stage/$folder/Contents
   dir=$app/Resources
   mkdir -p "$app/MacOS" "$dir/.build" .build/Graze.iconset
-  cp scripts/Info.plist "$app/"
+  sed "s/@VERSION@/$version/g" scripts/Info.plist > "$app/Info.plist"
+  plutil -lint "$app/Info.plist"
   cp .build/Graze "$app/MacOS/"
   ln -s ../../MacOS/Graze "$dir/.build/Graze"
   swift -module-cache-path "$PWD/.build/modules" scripts/icon.swift .build/Graze.iconset
@@ -38,6 +44,7 @@ else
   strip "$dir/.build/Graze"
   patchelf --set-rpath '$ORIGIN' "$dir/.build/Graze"
 fi
+printf '%s\n' "$version" > "$dir/VERSION"
 cp -R "$stage/$nv/bin" lib assets graze BLOOD-LICENSE.txt "$dir/"
 # Only the API helpers used by the controller and Tree-sitter ship. No TUI
 # plugins, language servers, help index, translations or unrelated parsers.
@@ -58,9 +65,22 @@ else
   strip "$dir/.build/sql.so" "$dir/bin/nvim"
 fi
 export GRAZE_HOME=$stage/empty
-"$dir/graze" --version
-"$dir/graze" list
-"$dir/graze" shot "$stage/blank.png"
+test "$("$dir/graze" --version)" = "Graze $version"
+"$dir/graze" list | python3 -c 'import json, sys; assert json.load(sys.stdin) == dict(connections=[], scripts=[], forwards=[])'
+metal=yes
+if [ "$platform" = macos-arm64 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+  metal=$(swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "no" : "yes")')
+fi
+if [ "$metal" = no ]; then
+  echo "::warning::No Metal device. Skipping only the macOS offscreen window."
+else
+  "$dir/graze" shot "$stage/blank.png"
+  test -s "$stage/blank.png"
+fi
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  tests=$PWD/test
+  (cd "$dir" && python3 "$tests/check.py")
+fi
 file="$PWD/.build/dist/graze-$version-$platform.tar.xz"
 export COPYFILE_DISABLE=1
 tar -C "$stage" -cf "$stage/app.tar" "$folder"

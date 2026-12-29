@@ -146,5 +146,13 @@ def check(home):
 
 
 with tempfile.TemporaryDirectory() as home:
+    # A fresh install must not pick up the old screenshot workspace.
+    legacy=Path(home)/'.quill'/'connections'
+    legacy.mkdir(parents=True)
+    (legacy/'sample.json').write_text('{"driver":"SQLite"}')
+    env=dict(os.environ,HOME=home)
+    for key in ('GRAZE_HOME','QUILL_HOME'):
+        env.pop(key,None)
+    assert json.loads(subprocess.check_output(['./graze','list'],env=env))['connections']==[]
     os.environ['GRAZE_HOME']=home
     check(home)

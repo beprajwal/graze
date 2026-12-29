@@ -1,9 +1,6 @@
 local uv = vim.uv
 local base = uv.os_homedir()
 local home = vim.env.GRAZE_HOME or vim.env.QUILL_HOME or base .. '/.graze'
-if home == base .. '/.graze' and not uv.fs_stat(home) and uv.fs_stat(base .. '/.quill') then
-  home = base .. '/.quill'
-end
 home = vim.fn.fnamemodify(home, ':p'):gsub('/$', '')
 local M = { home = home }
 local kinds =

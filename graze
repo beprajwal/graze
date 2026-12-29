@@ -25,6 +25,13 @@ case "${1-}" in
     if [ "${1-}" = shot ]; then export GRAZE_SHOT="$2"; fi
     if [ "${1-}" = _test ]; then export GRAZE_TEST=1; fi
     exec "$nv" --headless -u NONE -n -i NONE --noplugin -c "lua dofile(vim.env.GRAZE_ROOT..'/lib/main.lua')";;
-  --version) echo 'Graze 0.1.0';;
+  --version)
+    if [ -r "$GRAZE_ROOT/VERSION" ]; then
+      read -r version < "$GRAZE_ROOT/VERSION"
+    else
+      tag=$(git -C "$GRAZE_ROOT" describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo dev)
+      version=${tag#v}
+    fi
+    echo "Graze $version";;
   *) exec "$nv" -u NONE -i NONE -n --noplugin -l "$GRAZE_ROOT/lib/main.lua" "$@";;
 esac

@@ -1,0 +1,61 @@
+name: Linux package
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', 'lib/**', 'assets/**', 'graze', 'test/**', 'build.sh', 'scripts/**', '.github/workflows/linux.yml']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLOOD_CC: /usr/bin/clang-19
+      BLOOD_CACHE_DIR: /tmp/graze-blood-cache
+      XDG_RUNTIME_DIR: /tmp/graze-runtime
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install native build and headless display dependencies
+        run: |
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          sudo apt-get update -qq
+          sudo apt-get install -y clang-19 lld-19 libwayland-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev libdbus-1-dev libpq5 libsqlite3-0 mesa-vulkan-drivers patchelf xvfb xauth
+      - name: Install checksum-pinned toolchain and renderer
+        run: |
+          mkdir -p .blood/bin .build/vendor
+          cd .build/vendor
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o blood.tar.gz
+          curl -fsSL --retry 3 https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip -o wgpu.zip
+          curl -fsSL --retry 3 https://github.com/neovim/neovim/releases/download/v0.11.5/nvim-linux-x86_64.tar.gz -o nvim-linux-x86_64.tar.gz
+          sha256sum -c <<'HASHES'
+          48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  blood.tar.gz
+          95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip
+          b2f91117be5b5ea39edd7297156dc2a4a8df4add6c95a90809a8df19e7ab6f52  nvim-linux-x86_64.tar.gz
+          HASHES
+          tar xf blood.tar.gz -C ../../.blood/bin
+          tar xf nvim-linux-x86_64.tar.gz
+          echo "$PWD/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+          unzip -q wgpu.zip
+          sudo cp -R include/webgpu /usr/local/include/
+          sudo install lib/libwgpu_native.so /usr/local/lib/
+          sudo ldconfig
+      - name: Build and test
+        run: |
+          ./build.sh
+          ldd .build/Graze
+          python3 test/check.py
+          xvfb-run -a python3 test/render.py
+          xvfb-run -a scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graze-linux
+          path: .build/dist/*.tar.xz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-screenshots
+          path: .build/shots/*.png

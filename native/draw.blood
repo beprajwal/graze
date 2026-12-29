@@ -1,0 +1,321 @@
+namespace graze
+
+const sw: f32 = 222.0
+
+fn box(mut v: ui.View<u8>, x: f32, y: f32, w: f32, h: f32, color: u32, r: f32) {
+    if w <= 0.0 || h <= 0.0 { return }
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x, y, w, h }, fill: ui.Color.from_rgb(color, 1.0), radius: r })
+}
+
+fn label(mut v: ui.View<u8>, x: f32, y: f32, w: f32, text: str, tone: u32, pt: f32, face: u8) {
+    if w <= 0.0 || text.is_empty() { return }
+    let _ = v.paint_text(text, ui.PaintText {
+        at: ui.Rect { x, y, w, h: 22.0 }, font: ui.Font.sized(pt, face), color: ui.Color.from_rgb(tone, 1.0)
+    })
+}
+fn mono(mut v: ui.View<u8>, x: f32, y: f32, w: f32, text: str, tone: u32) {
+    label(mut v,x,y,w,text,tone,13.0,regular)
+}
+fn strong(mut v: ui.View<u8>, x: f32, y: f32, w: f32, text: str, tone: u32) {
+    label(mut v,x,y,w,text,tone,13.0,semibold)
+}
+fn small(mut v: ui.View<u8>, x: f32, y: f32, w: f32, text: str, tone: u32) {
+    label(mut v,x,y,w,text,tone,11.0,medium_face)
+}
+fn medium(mut v: ui.View<u8>, x: f32, y: f32, w: f32, text: str, tone: u32) {
+    label(mut v,x,y,w,text,tone,12.5,medium_face)
+}
+fn cap(t: Theme, mut v: ui.View<u8>, x: f32, y: f32, w: f32, text: str) {
+    box(mut v,x,y,w,18.0,t.edge,4.0)
+    box(mut v,x+1.0,y+1.0,w-2.0,15.5,t.surface,3.0)
+    small(mut v,x+5.0,y,w-5.0,text,t.soft)
+}
+fn glyph(mut v: ui.View<u8>, x: f32, y: f32, name: str, color: u32, fill: u32) {
+    if name=="table" {
+        box(mut v,x,y,14.0,12.0,color,2.0)
+        box(mut v,x+1.0,y+3.5,12.0,7.5,fill,0.5)
+        box(mut v,x+5.0,y+3.0,1.0,8.0,color,0.0)
+        box(mut v,x+1.0,y+7.0,12.0,1.0,color,0.0)
+    } else if name=="source" {
+        for i in 0..3u64 {
+            let dy = y+7.0-i.to_f32()*4.0
+            box(mut v,x,dy,14.0,6.0,color,3.0)
+            box(mut v,x+1.3,dy+0.3,11.4,4.4,fill,2.2)
+        }
+    } else if name=="script" {
+        box(mut v,x+1.0,y-1.0,11.5,14.0,color,2.0)
+        box(mut v,x+2.3,y+0.3,8.9,11.4,fill,1.0)
+        box(mut v,x+4.0,y+4.0,5.5,1.0,color,0.0)
+        box(mut v,x+4.0,y+7.0,4.0,1.0,color,0.0)
+    } else if name=="copy" {
+        for i in 0..2u64 {
+            let d = i.to_f32()*4.0
+            box(mut v,x+d,y+d,10.0,11.0,color,2.0)
+            box(mut v,x+d+1.3,y+d+1.3,7.4,8.4,fill,1.0)
+        }
+    } else if name=="search" {
+        box(mut v,x,y,11.0,11.0,color,5.5)
+        box(mut v,x+1.5,y+1.5,8.0,8.0,fill,4.0)
+        for i in 0..5u64 {
+            let d = 8.0+i.to_f32()*0.8
+            box(mut v,x+d,y+d,2.0,2.0,color,1.0)
+        }
+    } else {
+        label(mut v,x,y-5.0,22.0,if name=="add" { "+" } else if name=="result" { "↺" } else { "⇄" },color,16.0,medium_face)
+    }
+}
+
+// AppKit owns the traffic lights and window gestures at the top of the full-size view.
+fn titlebar(t: Theme, mut v: ui.View<u8>, w: f32) {
+    box(mut v,0.0,0.0,w,34.0,t.pane,0.0)
+    box(mut v,0.0,33.0,w,1.0,t.rule,0.0)
+    let x = w/2.0-31.0
+    if t.label=="Blood" {
+        // The rounded droplet silhouette from Blood's site favicon.
+        for i in 0..10u64 {
+            let d = i.to_f32()*0.53
+            box(mut v,x+6.0-d,9.0+i.to_f32(),2.0+d*2.0,2.0,t.button,1.0)
+        }
+        box(mut v,x+1.0,13.0,12.0,12.0,t.button,6.0)
+    } else {
+        for i in 0..3u64 {
+            let d=i.to_f32()*4.5
+            box(mut v,x+d,12.0-i.to_f32(),3.0,11.0,t.accent,1.5)
+        }
+    }
+    label(mut v,x+20.0,6.0,65.0,"Graze",t.ink,14.0,bold)
+}
+
+fn rail(s: Frame, mut v: ui.View<u8>, h: f32) {
+    let t=s.theme
+    box(mut v,0.0,34.0,sw,h-34.0,t.pane,0.0)
+    box(mut v,sw-1.0,34.0,1.0,h-34.0,t.edge,0.0)
+    label(mut v,17.0,43.0,155.0,"Explorer",t.ink,15.0,semibold)
+    box(mut v,181.0,43.0,25.0,24.0,t.surface,5.0)
+    label(mut v,188.0,41.0,20.0,"+",t.soft,18.0,medium_face)
+    for item in s.sidebar {
+        let y=item.y.to_f32()
+        if item.icon.is_empty() {
+            small(mut v,17.0,y+6.0,151.0,item.label,t.dim)
+            small(mut v,195.0-(item.count.len().to_f32()-1.0)*6.0,y+6.0,35.0,item.count,t.dim)
+        } else {
+            let source=item.icon=="source"
+            let fill=if item.focused {t.selected} else if item.active && !source {t.row} else {t.pane}
+            let fg=if item.focused || (item.active && !source) {t.accent} else if item.active {t.ink} else {t.soft}
+            if fill!=t.pane { box(mut v,9.0,y,sw-19.0,27.0,fill,5.0) }
+            if item.focused {box(mut v,9.0,y+4.0,2.0,19.0,t.accent,1.0)}
+            let tone = if source { t.blue } else if item.icon=="script" {t.purple} else if item.active {fg} else {t.dim}
+            glyph(mut v,20.0,y+8.0,item.icon,tone,fill)
+            medium(mut v,44.0,y+4.0,if source {138.0} else {162.0},item.label,fg)
+            if source && item.active {box(mut v,191.0,y+10.0,7.0,7.0,t.green,3.5)}
+        }
+    }
+    box(mut v,14.0,h-114.0,sw-28.0,1.0,t.rule,0.0)
+    box(mut v,19.0,h-98.0,12.0,12.0,t.button,4.0)
+    medium(mut v,43.0,h-102.0,135.0,t.label,t.soft)
+    cap(t,mut v,183.0,h-101.0,18.0,"T")
+    label(mut v,17.0,h-66.0,24.0,if s.linux {"^"} else {"⌘"},t.dim,16.0,medium_face)
+    medium(mut v,43.0,h-65.0,114.0,"Commands",t.soft)
+    cap(t,mut v,166.0,h-65.0,35.0,if s.linux {"^ K"} else {"⌘ K"})
+}
+fn editor(s: Frame, mut v: ui.View<u8>, w: f32) {
+    let t=s.theme
+    box(mut v,sw,34.0,w-sw,42.0,t.pane,0.0)
+    box(mut v,sw,75.0,w-sw,1.0,t.edge,0.0)
+    glyph(mut v,sw+17.0,49.0,"source",t.blue,t.pane)
+    strong(mut v,sw+40.0,45.0,102.0,s.source,t.ink)
+    small(mut v,sw+144.0,47.0,71.0,s.driver,t.dim)
+    box(mut v,sw+217.0,46.0,1.0,18.0,t.edge,0.0)
+    mono(mut v,sw+237.0,44.0,27.0,">_",t.accent)
+    medium(mut v,sw+265.0,45.0,120.0,"SQL console",if s.editing {t.ink} else {t.soft})
+    if s.dirty {box(mut v,sw+356.0,52.0,6.0,6.0,t.amber,3.0)}
+    medium(mut v,w-175.0,45.0,60.0,"Save",t.soft)
+    box(mut v,w-115.0,41.0,99.0,28.0,if s.busy {t.red} else {t.button},5.0)
+    strong(mut v,w-106.0,45.0,58.0,if s.busy {"■  Stop"} else {"▶  Run"},t.onButton)
+    small(mut v,w-49.0,47.0,37.0,if s.linux {"^ ↵"} else {"⌘ ↵"},t.onButton)
+    if s.editing {box(mut v,sw,76.0,2.0,s.divider.to_f32()-76.0,t.accent,0.0)}
+    for i in 0..s.lines.len() {
+        let ln=s.lines[i]
+        let y=81.0+i.to_f32()*20.0
+        if ln.num==s.line && s.editing {
+            box(mut v,sw+2.0,y,w-sw-2.0,20.0,t.stripe,0.0)
+            box(mut v,sw+54.0+s.cursor.to_f32()*7.8,y+1.0,if s.mode=="INSERT" {1.5} else {7.8},18.0,if s.mode=="INSERT" {t.accent} else {t.selected},0.0)
+        }
+        if ln.span>0 && s.editing {
+            box(mut v,sw+54.0+ln.fromCol.to_f32()*7.8,y,ln.span.to_f32()*7.8,19.0,t.selected,0.0)
+        }
+        mono(mut v,sw+16.0,y,37.0,"${ln.num}",if ln.num==s.line && s.editing {t.accent} else {t.dim})
+        for token in ln.tokens {
+            let x=sw+54.0+token.col.to_f32()*7.8
+            mono(mut v,x,y,w-x,token.text,token.tone)
+        }
+    }
+    if s.editorTotal>s.editorLines {
+        let track=s.divider.to_f32()-86.0
+        let thumb=std.num.max(12.0,track*s.editorLines.to_f32()/s.editorTotal.to_f32())
+        let progress=std.num.min(1.0,s.editorFirst.to_f32()/(s.editorTotal-s.editorLines).to_f32())
+        box(mut v,w-5.0,81.0+(track-thumb)*progress,4.0,thumb,t.dim,2.0)
+    }
+}
+fn grid(s: Frame, mut v: ui.View<u8>, w: f32, h: f32) {
+    let t=s.theme
+    let split=s.divider.to_f32()
+    let headersY=split+45.0
+    let rowsY=headersY+44.0
+    box(mut v,sw,split,w-sw,45.0,t.pane,0.0)
+    box(mut v,sw,split,w-sw,1.0,if s.dragging {t.accent} else {t.edge},0.0)
+    box(mut v,(sw+w)/2.0-17.0,split-1.5,34.0,4.0,if s.dragging {t.accent} else {t.dim},2.0)
+    glyph(mut v,sw+17.0,split+16.0,"table",t.accent,t.pane)
+    let labelWidth=std.num.min(145.0,s.title.len().to_f32()*8.0+15.0)
+    strong(mut v,sw+41.0,split+12.0,labelWidth,s.title,t.ink)
+    let meta=sw+48.0+labelWidth
+    box(mut v,meta-9.0,split+15.0,1.0,14.0,t.edge,0.0)
+    label(mut v,meta+4.0,split+13.0,w-meta-245.0,s.status,t.dim,12.0,medium_face)
+    box(mut v,w-236.0,split+8.0,185.0,28.0,if s.filtering {t.accent} else {t.edge},6.0)
+    box(mut v,w-235.0,split+9.0,183.0,26.0,t.bg,5.0)
+    glyph(mut v,w-226.0,split+16.0,"search",t.dim,t.bg)
+    if s.filter=="" && !s.filtering {
+        label(mut v,w-204.0,split+13.0,113.0,"Filter rows",t.dim,12.0,medium_face)
+        cap(t,mut v,w-77.0,split+13.0,18.0,"/")
+    } else {
+        mono(mut v,w-205.0,split+12.0,151.0,if s.filtering {"${s.filter}▏"} else {s.filter},t.accent)
+    }
+    glyph(mut v,w-33.0,split+15.0,"copy",t.soft,t.pane)
+    box(mut v,sw,headersY,w-sw,44.0,t.surface,0.0)
+    small(mut v,sw+20.0,headersY+15.0,22.0,"#",t.dim)
+    for i in 0..s.rows.len() {
+        let row=s.rows[i]
+        let y=rowsY+i.to_f32()*27.0
+        if row.num==s.row {box(mut v,sw,y,w-sw,27.0,t.row,0.0)}
+        else if i%2==1 {box(mut v,sw,y,w-sw,27.0,t.stripe,0.0)}
+        let num="${row.num}"
+        small(mut v,sw+36.0-num.len().to_f32()*6.5,y+5.0,40.0,num,if row.num==s.row {t.accent} else {t.dim})
+        box(mut v,sw,y+26.0,w-sw,1.0,t.rule,0.0)
+    }
+    let x=sw+48.0
+    for j in 0..s.columns.len() {
+        let c=s.columns[j]
+        let width=c.width.to_f32()
+        let current=j==s.col && s.total>0
+        if current {
+            box(mut v,x,headersY,width,44.0,t.row,0.0)
+            box(mut v,x,rowsY-2.0,width,2.0,t.accent,0.0)
+        }
+        box(mut v,x,headersY,1.0,44.0,t.edge,0.0)
+        box(mut v,x,rowsY,1.0,h-rowsY-31.0,t.rule,0.0)
+        strong(mut v,x+11.0,headersY+2.0,width-16.0,c.name,if current {t.accent} else {t.ink})
+        small(mut v,x+11.0,headersY+20.0,width-16.0,c.kind,t.dim)
+        for i in 0..s.rows.len() {
+            let row=s.rows[i]
+            let cell=row.cells[j]
+            let y=rowsY+i.to_f32()*27.0
+            if cell.selected {box(mut v,x+1.0,y,width-1.0,26.0,t.selected,0.0)}
+            if row.num==s.row && current {
+                box(mut v,x,y,width,27.0,if s.focus=="grid" {t.accent} else {t.dim},2.0)
+                box(mut v,x+1.0,y+1.0,width-2.0,25.0,t.selected,1.0)
+            }
+            if cell.marker {box(mut v,x+11.0,y+10.0,6.0,6.0,cell.tone,3.0)}
+            let inset=if cell.marker {24.0} else if c.numeric {std.num.max(10.0,width-11.0-cell.text.len().to_f32()*7.8)} else {11.0}
+            mono(mut v,x+inset,y+3.0,width-inset-3.0,cell.text,cell.tone)
+        }
+        x+=width
+    }
+    if x<w-6.0 {box(mut v,x,headersY,1.0,h-headersY-31.0,t.edge,0.0)}
+    if s.total>s.rows.len() {
+        let track=h-rowsY-31.0
+        let thumb=std.num.max(14.0,track*s.rows.len().to_f32()/s.total.to_f32())
+        let offset=(track-thumb)*s.top.to_f32()/(s.total-s.rows.len()).to_f32()
+        box(mut v,w-5.0,rowsY+offset,4.0,thumb,t.dim,2.0)
+    }
+    if s.rows.is_empty() {
+        let message=if s.error {s.note} else if s.busy {"Running query…"} else if !s.filter.is_empty() {"No matching rows. Esc clears the filter."} else if s.driver=="" {"Paste a database URI or SSH forward, or click + beside Explorer."} else {"No rows"}
+        mono(mut v,sw+24.0,rowsY+29.0,w-sw-40.0,message,if s.error {t.red} else {t.dim})
+    }
+}
+
+fn hint(t: Theme, mut v: ui.View<u8>, x: f32, y: f32, key: str, width: f32, text: str) {
+    cap(t,mut v,x,y,width,key)
+    small(mut v,x+width+6.0,y,55.0,text,t.soft)
+}
+fn footer(s: Frame, mut v: ui.View<u8>, w: f32, h: f32) {
+    let t=s.theme
+    let y=h-24.0
+    box(mut v,0.0,h-31.0,w,31.0,t.pane,0.0)
+    box(mut v,0.0,h-31.0,w,1.0,t.edge,0.0)
+    box(mut v,10.0,y-1.0,70.0,20.0,t.selected,4.0)
+    small(mut v,45.0-s.mode.len().to_f32()*3.4,y,62.0,s.mode,t.accent)
+    if s.note=="" {
+        hint(t,mut v,98.0,y,"HJKL",37.0,"Move")
+        hint(t,mut v,196.0,y,"E",18.0,"SQL")
+        hint(t,mut v,260.0,y,"S",18.0,"Sort")
+        hint(t,mut v,330.0,y,"↵",21.0,"Inspect")
+        hint(t,mut v,418.0,y,"Y",18.0,"Copy")
+        if w>900.0 {hint(t,mut v,490.0,y,"V",18.0,"Select")}
+    } else {mono(mut v,97.0,y-1.0,w-392.0,s.note,if s.error {t.red} else {t.soft})}
+    small(mut v,w-280.0,y,110.0,s.position,t.soft)
+    small(mut v,w-175.0,y,77.0,"Read only",t.accent)
+    hint(t,mut v,w-78.0,y,"?",18.0,"Help")
+}
+fn modal(s: Frame, mut v: ui.View<u8>, w: f32, h: f32) {
+    let t=s.theme
+    let _ = v.paint_rect(ui.PaintRect {at:ui.Rect{x:0.0,y:34.0,w,h:h-34.0},fill:ui.Color.from_rgb(0x08080f,0.46)})
+    if s.panel!="" {
+        let x=w-470.0
+        box(mut v,x,34.0,470.0,h-34.0,t.pane,0.0)
+        box(mut v,x,34.0,1.0,h-34.0,t.edge,0.0)
+        strong(mut v,x+19.0,53.0,381.0,s.panel,t.ink)
+        cap(t,mut v,w-53.0,54.0,32.0,"Esc")
+        box(mut v,x,89.0,470.0,1.0,t.edge,0.0)
+        for i in 0..s.detail.len() {mono(mut v,x+19.0,102.0+i.to_f32()*20.0,438.0,s.detail[i],t.soft)}
+        small(mut v,x+19.0,h-27.0,411.0,"J / K    Scroll                  Esc    Close",t.dim)
+    } else {
+        let x=(w-620.0)/2.0
+        let size=98.0+32.0*s.choices.len().to_f32()
+        box(mut v,x-1.0,81.0,622.0,size+2.0,t.edge,10.0)
+        box(mut v,x,82.0,620.0,size,t.pane,9.0)
+        small(mut v,x+18.0,93.0,420.0,s.caption,t.accent)
+        cap(t,mut v,x+566.0,97.0,34.0,"Esc")
+        mono(mut v,x+18.0,111.0,546.0,"${s.prompt}▏",t.ink)
+        box(mut v,x+1.0,137.0,618.0,1.0,t.edge,0.0)
+        for i in 0..s.choices.len() {
+            let y=142.0+i.to_f32()*32.0
+            if i==s.choice {
+                box(mut v,x+8.0,y,604.0,31.0,t.selected,5.0)
+                strong(mut v,x+572.0,y+7.0,28.0,"↵",t.accent)
+            }
+            medium(mut v,x+21.0,y+6.0,540.0,s.choices[i],if i==s.choice {t.accent} else {t.ink})
+        }
+        if s.choices.is_empty() {
+            small(mut v,x+20.0,155.0,505.0,s.note,t.dim)
+            box(mut v,x+526.0,146.0,80.0,26.0,t.button,5.0)
+            small(mut v,x+536.0,151.0,68.0,"Apply   ↵",t.onButton)
+        } else {
+            small(mut v,x+20.0,82.0+size-25.0,576.0,"↑ ↓    Navigate          ↵    Select          Esc    Cancel",t.dim)
+            if s.prompt=="" {
+                medium(mut v,x+29.0,112.0,500.0,"Type to filter…",t.dim)
+            }
+        }
+    }
+}
+fn draw(s: Frame, mut v: ui.View<u8>) {
+    let w=v.width()
+    let h=v.height()
+    v.stack("graze",ui.Box {h:.Fill}) {mut v =>
+        v.col("workspace",ui.Box {h:.Fill}) {mut v =>
+            box(mut v,0.0,0.0,w,h,s.theme.bg,0.0)
+            titlebar(s.theme,mut v,w)
+            rail(s,mut v,h)
+            editor(s,mut v,w)
+            grid(s,mut v,w,h)
+            footer(s,mut v,w,h)
+        }
+        // Rectangles are batched before text inside a paint group. Give the
+        // modal its own overlay group so its backing covers all workspace text.
+        if s.panel!="" || s.caption!="" {
+            let overlay=v.style(ui.Style {overlay:true})
+            v.col("overlay",ui.Box {h:.Fill,style:overlay}) {mut v =>
+                modal(s,mut v,w,h)
+            }
+        }
+    }
+}

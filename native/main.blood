@@ -1,0 +1,210 @@
+namespace graze
+
+extern service Pipe {
+    fn start() -> i64 = "graze_start"
+    fn read(mut dst: [u8]) -> i64 = "graze_read"
+}
+
+@derive(std.Json)
+struct Theme {
+    stripe: u32, rule: u32, row: u32, selected: u32, label: str, bg: u32, pane: u32, surface: u32, edge: u32, ink: u32, soft: u32, dim: u32,
+    accent: u32, button: u32, onButton: u32, blue: u32, green: u32, amber: u32, red: u32,
+    purple: u32, teal: u32, peach: u32
+}
+@derive(std.Json)
+struct Item { label: str, icon: str, count: str, y: u64, active: bool, focused: bool }
+@derive(std.Json)
+struct Token { text: str, col: u64, tone: u32 }
+@derive(std.Json)
+struct Line { num: u64, tokens: Vec<Token>, fromCol: u64, span: u64 }
+@derive(std.Json)
+struct Column { name: str, kind: str, width: u64, numeric: bool }
+@derive(std.Json)
+struct Cell { text: str, tone: u32, marker: bool, selected: bool }
+@derive(std.Json)
+struct Row { num: u64, cells: Vec<Cell> }
+@derive(std.Json)
+struct Frame {
+    linux: bool, divider: u64, dragging: bool, editorTotal: u64, editorLines: u64, editorFirst: u64
+    theme: Theme, caption: str, choice: u64, filtering: bool, dirty: bool
+    source: str, driver: str, title: str, mode: str, status: str, note: str, filter: str
+    sidebar: Vec<Item>, lines: Vec<Line>, columns: Vec<Column>, rows: Vec<Row>
+    cursor: u64, line: u64, row: u64, col: u64, top: u64, total: u64
+    editing: bool, busy: bool, error: bool, prompt: str, choices: Vec<str>
+    panel: str, detail: Vec<str>, copy: str, focus: str, position: str
+}
+
+fn on(mut _state: Frame, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { move cmds }
+
+fn send(kind: str, a: i32, b: i32, mods: u32, data: str) needs { std.sys.Stdio } {
+    let _ = try std.sys.Stdio.write_out("[\"$kind\",$a,$b,$mods,${std.json.encode(data)}]\n")
+}
+
+// Named slots keep typography identical in live and offscreen windows.
+const regular: u8 = ui.FACE_USER
+const medium_face: u8 = ui.FACE_USER + 1
+const semibold: u8 = ui.FACE_USER + 2
+const bold: u8 = ui.FACE_USER + 3
+
+fn bind_font(mut sh: ui.Window, slot: u8, style: str, weight: u8) needs { ui.WindowHost } {
+    let loaded = sh.font(slot, "assets/fonts/JetBrainsMono-$style.ttf", weight)
+        || sh.font(slot, "JetBrainsMonoNerdFont-$style", weight)
+        || sh.font(slot, "JetBrainsMono-$style", weight)
+        || sh.font(slot, "JetBrains Mono", weight)
+        || sh.font(slot, "JetBrainsMono Nerd Font", weight)
+    if !loaded { let _ = sh.font(slot, "Menlo", weight) }
+    let _ = sh.font_features(slot, "-liga,-calt")
+}
+
+fn on_divider(current: Option<Frame>, x: i32, y: i32) -> bool {
+    let .Some(s) = current else { return false }
+    if x.to_f32() < sw * 16.0 || s.filtering || s.panel != "" || s.caption != "" { return false }
+    let dy = y - s.divider.to_i32() * 16
+    dy >= -80 && dy <= 80
+}
+
+fn run(shot: str, smoke: bool) -> u8 needs { Pipe, ui.WindowHost, std.sys.Stdio } {
+    let testing = !shot.is_empty()
+    let mode: ui.SurfaceMode = if testing { .Headless {} } else { .Standard { min_w_pt: 840.0, min_h_pt: 510.0 } }
+    let sh = ui.Window.open(1320.0, 838.0, "Graze", .Dark, mode)
+    if !sh.is_open() { return 2 }
+    bind_font(mut sh, regular, "Regular", 0)
+    bind_font(mut sh, medium_face, "Medium", 1)
+    bind_font(mut sh, semibold, "SemiBold", 2)
+    bind_font(mut sh, bold, "Bold", 3)
+    let scene = ui.Scene.open<u8>(128, 1320.0, 838.0)
+    defer { scene.close(); sh.close() }
+    let events = std.buf.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let input = std.buf.filled<u8>(65536, 0)
+    let packet = std.bytes.Bytes.new()
+    let current: Option<Frame> = .None
+    let wake = sh.watch_fd(0)
+    defer {
+        match move wake { .Some(token) => token.close(), .None => {} }
+    }
+    let sent = false
+    let fast = 0u64
+    let mx = 0i32
+    let my = 0i32
+    let resizing = false
+    let selecting = false
+    loop {
+        let n = Pipe.read(mut std.buf.slice_u8_mut(mut input, 0, 65536))
+        if n < 0 { return 0 }
+        if n > 0 {
+            let start = 0u64
+            for i in 0..n.to_u64() {
+                if input.get(i) == 10 {
+                    packet.push_bytes(std.buf.slice_u8(input, start, i))
+                    let raw = packet.to_str() ?? ""
+                    let .Ok(frame) = try std.json.decode<Frame>(raw) else {
+                        send("invalid", 0, 0, 0, "")
+                        return 3
+                    }
+                    if !frame.copy.is_empty() { let _ = sh.clipboard_write(frame.copy) }
+                    current = .Some(move frame)
+                    scene.invalidate()
+                    packet.clear()
+                    start = i + 1
+                }
+            }
+            packet.push_bytes(std.buf.slice_u8(input, start, n.to_u64()))
+        }
+        if current is .Some(state) {
+            let kind = scene.step_host_with(state, mut sh, draw)
+            if testing {
+                let _ = sh.present_offscreen(mut scene, kind, false)
+                let scrolled = state.editorTotal<=10 || state.editorFirst>0
+                if !smoke || (state.row == 2 && state.divider == 286 && !state.dragging && state.mode=="VISUAL" && scrolled) {
+                    return if sh.screenshot(shot) { 0 } else { 4 }
+                }
+                if !sent {
+                    sent = true
+                    let start = state.divider.to_i32() * 16
+                    let _ = sh.post_event(ui.engine.EV_DOWN, 0, 700*16, start)
+                    let _ = sh.post_event(ui.engine.EV_MOVE, 0, 700*16, 286*16)
+                    let _ = sh.post_event(ui.engine.EV_UP, 0, 700*16, 286*16)
+                    let _ = sh.post_event(ui.engine.EV_MOVE, 0, 380*16, 120*16)
+                    let _ = sh.post_event(ui.engine.EV_SCROLL, 0, 0, -640)
+                    let _ = sh.post_event(ui.engine.EV_DOWN, 0, 295*16, 464*16)
+                    let _ = sh.post_event(ui.engine.EV_MOVE, 0, 595*16, 382*16)
+                    let _ = sh.post_event(ui.engine.EV_UP, 0, 595*16, 382*16)
+                    let _ = sh.post_event(ui.engine.EV_TEXT, 0, 0, 106)
+                }
+            } else if !(kind is .Idle) || sh.has_pending_submit() {
+                let _ = sh.present(mut scene, kind, false)
+            }
+        }
+        let _ = sh.set_cursor(if resizing || on_divider(current, mx, my) { .ResizeNS } else { .Default })
+        let armed = if wake is .Some(fd) { fd.rearm() } else { false }
+        let delay = if n > 0 { 0u64 } else if armed && !testing { 500u64 } else if fast > 0 || testing { 2u64 } else { 65u64 }
+        fast = fast.saturating_sub(1)
+        let count = sh.poll(delay, mut std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 64))
+        for i in 0..count {
+            let e = events.get(i)
+            if e.kind == ui.engine.EV_QUIT { return 0 }
+            if e.kind == ui.engine.EV_MOVE {
+                mx = e.a
+                my = e.b
+                if resizing || selecting {
+                    // Coalesce consecutive drag points in one native event batch.
+                    if i+1 == count || events.get(i+1).kind != ui.engine.EV_MOVE {
+                        send(if resizing { "drag" } else { "select" }, e.a, e.b, 0, "")
+                    }
+                }
+                continue
+            }
+            if e.kind == ui.engine.EV_BLUR {
+                if resizing { send("release", mx, my, 0, "") }
+                if selecting { send("selected", mx, my, 0, "") }
+                selecting = false
+                resizing = false
+                mx = 0
+                continue
+            }
+            if e.kind == ui.engine.EV_RESIZE {
+                if current is .Some(state) {
+                    let temp = state.clone(); scene.input_with(mut temp, .Resize { width: e.a.to_f32()/16.0, height: e.b.to_f32()/16.0 }, draw, on)
+                }
+                send("resize", e.a, e.b, 0, "")
+            } else if e.kind == ui.engine.EV_TEXT || e.kind == ui.engine.EV_KEY {
+                let code = if e.kind == ui.engine.EV_TEXT { e.b } else { e.a }
+                if (e.mods & 1) != 0 && (code == 118 || code == 86) {
+                    send("paste", 0, 0, 0, sh.clipboard_read() ?? "")
+                } else if code > 0 { send("key", code, 0, e.mods, "") }
+            } else if e.kind == ui.engine.EV_DOWN {
+                mx = e.a
+                my = e.b
+                if (e.mods & ui.engine.BUTTON_MASK) == 0 && on_divider(current, mx, my) {
+                    resizing = true
+                    send("grab", mx, my, 0, "")
+                } else {
+                    if current is .Some(state) {
+                        selecting = (e.mods & ui.engine.BUTTON_MASK) == 0 && mx >= 270*16
+                            && my >= (state.divider.to_i32()+89)*16
+                            && !state.filtering && state.panel=="" && state.caption==""
+                    }
+                    send("click", e.a, e.b, e.mods, "")
+                }
+            } else if e.kind == ui.engine.EV_UP && (resizing || selecting) {
+                send(if resizing { "release" } else { "selected" }, e.a, e.b, 0, "")
+                resizing = false
+                selecting = false
+                mx = e.a
+                my = e.b
+            } else if e.kind == ui.engine.EV_SCROLL {
+                send("wheel", e.a, e.b, 0, "$mx,$my")
+            } else { continue }
+            fast = 20
+        }
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, Pipe } {
+        if Pipe.start() < 0 { return 5 }
+        let args = std.os.args()
+        run(if args.len() > 0 { args[0] } else { "" }, args.len() > 1 && args[1]=="--smoke")
+    }
+}

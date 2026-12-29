@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Graze">
+  <defs>
+    <linearGradient id="ink" x2="0" y2="1">
+      <stop stop-color="#251a1e"/><stop offset="1" stop-color="#100e10"/>
+    </linearGradient>
+    <linearGradient id="blood" x2="0.35" y2="1">
+      <stop stop-color="#ff6670"/><stop offset="1" stop-color="#de073a"/>
+    </linearGradient>
+  </defs>
+  <rect x="30" y="30" width="452" height="452" rx="106" fill="url(#ink)" stroke="#39292d" stroke-width="4"/>
+  <g fill="url(#blood)">
+    <rect x="125" y="171" width="66" height="220" rx="33"/>
+    <rect x="223" y="146" width="66" height="220" rx="33"/>
+    <rect x="321" y="121" width="66" height="220" rx="33"/>
+  </g>
+</svg>

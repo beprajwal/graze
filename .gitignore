@@ -1,0 +1,14 @@
+.build/
+.blood/
+node_modules/
+*.log
+*.sqlite*
+.nvimlog
+
+.DS_Store
+.env*
+.graze/
+.quill/
+*.pem
+*.key
+__pycache__/

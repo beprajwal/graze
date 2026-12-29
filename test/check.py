@@ -1,0 +1,150 @@
+"""Exercise the real editor, CLI, agent socket and controller without a display."""
+import json
+import os
+import queue
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from fixture import seed
+
+
+def cli(*args):
+    return json.loads(subprocess.check_output(['./graze',*args],timeout=6))
+
+
+def rejects(*args):
+    r=subprocess.run(['./graze',*args],capture_output=True,timeout=6)
+    assert r.returncode and 'error' in json.loads(r.stderr),args
+
+
+def check(home):
+    assert cli('list')['connections']==[]
+    seed(home)
+    assert cli('test','sample')['ok']
+    assert cli('describe','sample','orders')[0]['kind']=='integer'
+    assert cli('preview','sample','select 9007199254740993 as a, null as a')[ 'rows']==[['9007199254740993',None]]
+    for bad in ['delete from orders','pragma query_only=OFF','select 1;select 2',"attach database ':memory:' as test"]:
+        rejects('preview','sample',bad)
+    assert cli('preview','sample','select a.id from orders a cross join orders b')['more']
+    assert len(cli('history'))==1
+    assert cli('forward','lab','ssh -N -L 15432:a:1 -L15433:b:2 me@jump')['ports']==[15432,15433]
+    for option in ['-oProxyCommand=x','-L0.0.0.0:100:a:5','; exit','-L 1234:a:1']:
+        rejects('forward','bad','ssh -L1234:a:1 '+option+' jump')
+    sql=''.join('-- line %s\n'%i for i in range(1,100))+"select id,customer,status from orders order by id"
+    data=cli('query','sample',sql)
+    assert cli('result',data['id'])['rows']==data['rows']
+    assert (Path(home)/'runs'/(data['id']+'.json')).stat().st_mode & 0o777 == 0o600
+    assert subprocess.check_output(['./graze','export','csv']).startswith(b'id,customer,status\r\n')
+    proc=subprocess.Popen(['./graze','_test'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+    frames=queue.Queue()
+    def read():
+        for line in proc.stdout:
+            frames.put(json.loads(line))
+    threading.Thread(target=read,daemon=True).start()
+    def wait(pred):
+        last=None
+        try:
+            while True:
+                last=frames.get(timeout=4)
+                if pred(last):
+                    return last
+        except queue.Empty:
+            if last:
+                print({k:last[k] for k in ['note','row','mode','line','position','editorFirst','caption','filter','prompt','choices']})
+            raise
+    def send(kind,a=0,b=0,m=0,text=''):
+        proc.stdin.write((json.dumps([kind,a,b,m,text])+'\n').encode())
+        proc.stdin.flush()
+    def key(k,m=0):
+        send('key',ord(k) if isinstance(k,str) else k,0,m)
+    def point(kind,x,y,m=0):
+        send(kind,x*16,y*16,m)
+    def command(name):
+        key('k',1)
+        wait(lambda f:f['caption']=='Commands')
+        for c in name:
+            key(c)
+        key(13)
+    try:
+        wait(lambda f:f['total']==360)
+        send('wheel',0,-640,0,'8000,1920')
+        assert wait(lambda f:f['editorFirst']==2)['row']==1
+        key('e')
+        key('g',2)
+        assert wait(lambda f:f['line']==100)['editorFirst']==95
+        key('g');time.sleep(.04);key('g')
+        wait(lambda f:f['line']==1)
+        ctrl=8 if os.uname().sysname=='Darwin' else 1
+        key('d',ctrl)
+        wait(lambda f:f['editorFirst']==2)
+        key('u',ctrl)
+        wait(lambda f:f['editorFirst']==0)
+        for k in '42G':
+            key(k)
+        wait(lambda f:f['line']==42)
+        for m,n in [('zt',41),('zz',39),('zb',37)]:
+            key(m[0]);time.sleep(.03);key(m[1])
+            wait(lambda f:f['editorFirst']==n and f['line']==42)
+        key('e',ctrl)
+        wait(lambda f:f['editorFirst']==38)
+        key('y',ctrl)
+        wait(lambda f:f['editorFirst']==37)
+        key(27)
+        point('grab',580,186);point('drag',580,286);point('release',580,286)
+        f=wait(lambda f:f['divider']==286 and not f['dragging'] and f['editorLines']==10)
+        assert len(f['rows'])==16
+        x=290+f['columns'][0]['width']
+        point('click',x,440);point('select',290,380);point('selected',290,380)
+        f=wait(lambda f:f['position']=='3 × 2 selected')
+        assert sum(c['selected'] for r in f['rows'] for c in r['cells'])==6
+        assert cli('selection')['rows']==[row[:2] for row in data['rows'][:3]]
+        key('c',1)
+        assert wait(lambda f:f['copy'])['copy']=='\n'.join('\t'.join(row[:2]) for row in data['rows'][:3])
+        key(27);key(63235,2);key(63233,2)
+        wait(lambda f:f['position']=='2 × 2 selected')
+        cli('query','sample','select 1 as incoming')
+        assert wait(lambda f:f['note'].startswith('New result'))['total']==360
+        key(27);key('t');key(63233)
+        wait(lambda f:f['theme']['label']=='Catppuccin Mocha')
+        key(13)
+        wait(lambda f:f['caption']=='' and f['theme']['label']=='Catppuccin Mocha')
+        assert cli('theme')['active']=='mocha'
+        key('?')
+        wait(lambda f:f['panel']=='Keyboard shortcuts')
+        key(27)
+        command('Browse table')
+        wait(lambda f:f['caption']=='Browse table')
+        key('o');key('r');key(13)
+        wait(lambda f:f['title']=='orders' and not f['busy'])
+        key('/');key('L');key('o');key('n');key(13)
+        wait(lambda f:f['total']==30 and not f['busy'])
+        key('s')
+        wait(lambda f:f['columns'][0]['name'].endswith('↑'))
+        key('e');key('c');key('c');key('s');key('e')
+        wait(lambda f:f['mode']=='INSERT' and 'SELECT' in f['note'])
+        key(9)
+        wait(lambda f:f['lines'][0]['tokens'][0]['text']=='SELECT' and f['dirty'])
+        time.sleep(.4)
+        assert list((Path(home)/'drafts').glob('*.json'))
+        command('New query')
+        wait(lambda f:f['mode']=='INSERT' and f['editorTotal']==1)
+        command('Recover draft')
+        wait(lambda f:f['caption']=='Recover draft')
+        key(13)
+        wait(lambda f:f['dirty'] and f['lines'][0]['tokens'] and f['lines'][0]['tokens'][0]['text']=='SELECT')
+    finally:
+        proc.stdin.close()
+        try: proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    assert proc.returncode==0
+    assert cli('windows')==[]
+    print('Passed database, CLI, SSH parsing, editor, grid, table paging controls, themes, agent selection and draft checks')
+
+
+with tempfile.TemporaryDirectory() as home:
+    os.environ['GRAZE_HOME']=home
+    check(home)

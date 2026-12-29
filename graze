@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+umask 077
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in /*) self=$link;; *) self=$(dirname "$self")/$link;; esac
+done
+GRAZE_ROOT=$(CDPATH= cd -P "$(dirname "$self")" && pwd)
+export GRAZE_ROOT
+nv=nvim
+if [ -x "$GRAZE_ROOT/bin/nvim" ]; then
+  nv="$GRAZE_ROOT/bin/nvim"
+  export VIMRUNTIME="$GRAZE_ROOT/share/nvim/runtime"
+fi
+export NVIM_LOG_FILE=/dev/null
+case "${1-}" in
+  ''|open|shot|_test|_host)
+    case "${1-}" in
+      ''|open) if [ -x "$GRAZE_ROOT/../MacOS/Graze" ]; then exec "$GRAZE_ROOT/../MacOS/Graze"; fi;;
+      _host) export GRAZE_EMBEDDED=1;;
+      shot) export GRAZE_OFFSCREEN=1;;
+    esac
+    export GRAZE_SHOT="" GRAZE_TEST=""
+    if [ "${1-}" = shot ]; then export GRAZE_SHOT="$2"; fi
+    if [ "${1-}" = _test ]; then export GRAZE_TEST=1; fi
+    exec "$nv" --headless -u NONE -n -i NONE --noplugin -c "lua dofile(vim.env.GRAZE_ROOT..'/lib/main.lua')";;
+  --version) echo 'Graze 0.1.0';;
+  *) exec "$nv" -u NONE -i NONE -n --noplugin -l "$GRAZE_ROOT/lib/main.lua" "$@";;
+esac

@@ -126,7 +126,7 @@ jobs:
             tar tf "$file" > "$RUNNER_TEMP/paths"
             grep -q '/assets/fonts/.*ttf$' "$RUNNER_TEMP/paths"
             grep -q '/.build/sql.so$' "$RUNNER_TEMP/paths"
-            if grep -Ei '\.(sqlite[0-9]*|db)$|/(test|\.graze|\.quill)/' "$RUNNER_TEMP/paths"; then
+            if grep -Ei '\.(sqlite[0-9]*|db)$|/(test|\.graze|connections|runs|forwards|drafts)/' "$RUNNER_TEMP/paths"; then
               exit 1
             fi
             sha256sum "$file" >> SHA256SUMS

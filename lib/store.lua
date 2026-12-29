@@ -1,6 +1,6 @@
 local uv = vim.uv
 local base = uv.os_homedir()
-local home = vim.env.GRAZE_HOME or vim.env.QUILL_HOME or base .. '/.graze'
+local home = vim.env.GRAZE_HOME or base .. '/.graze'
 home = vim.fn.fnamemodify(home, ':p'):gsub('/$', '')
 local M = { home = home }
 local kinds =

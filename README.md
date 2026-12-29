@@ -41,7 +41,7 @@ graze schema reports
 graze query reports 'SELECT region, count(*) FROM orders GROUP BY region'
 ```
 
-The last command publishes the result directly into the open window. Use `graze preview` for intermediate queries. Agents can inspect the highlighted cells with `graze selection` or export a published result with `graze export csv > orders.csv`. See [AGENTS.md](AGENTS.md) for details. Use the same `GRAZE_HOME` for the CLI and window. Data defaults to `~/.graze`. To open a legacy workspace explicitly, run `GRAZE_HOME="$HOME/.quill" graze`.
+The last command publishes the result directly into the open window. Use `graze preview` for intermediate queries. Agents can inspect the highlighted cells with `graze selection` or export a published result with `graze export csv > orders.csv`. See [AGENTS.md](AGENTS.md) for details. Use the same `GRAZE_HOME` for the CLI and window. Data defaults to `~/.graze`.
 
 ## Coding agents
 

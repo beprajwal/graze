@@ -15,14 +15,20 @@ brew install --cask beprajwal/tap/graze
 graze
 ```
 
-**Linux x86-64**
+The macOS build is ad-hoc signed. It has no Apple notarization, so Gatekeeper may block the first Finder launch. Review [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) before deciding whether to allow it.
+
+**Linux x86-64** (tested on Ubuntu 24.04)
 
 ```sh
 brew install beprajwal/tap/graze-linux
 graze
 ```
 
-[Release archives](https://github.com/beprajwal/graze/releases) bundle the native window, four JetBrains Mono weights, the Tree-sitter SQL parser and a compact Neovim runtime. No Node, npm, web server or editor configuration is required. The macOS build is ad-hoc signed and has no Apple notarization. PostgreSQL uses libpq. For manual installation on macOS install it with `brew install libpq`. Linux requires a Vulkan driver, Wayland or X11, wgpu-native v29, Fontconfig, HarfBuzz, FreeType, xkbcommon and SQLite. SSH support uses OpenSSH and discovery uses lsof.
+[Release archives](https://github.com/beprajwal/graze/releases) bundle the native window, four JetBrains Mono weights, the Tree-sitter SQL parser and a compact Neovim runtime. The v0.1.0 downloads are 3.9 MiB on macOS and 3.7 MiB on Linux, excluding shared libraries. No Node, npm, web server or editor configuration is required.
+
+- Homebrew handles libpq for PostgreSQL. SSH support uses OpenSSH and discovery uses `lsof`.
+- For manual installation on macOS, install libpq with `brew install libpq`. Move the extracted Graze.app to Applications. The CLI is at `/Applications/Graze.app/Contents/Resources/graze`.
+- Linux needs a Vulkan driver, Wayland or X11, Fontconfig, HarfBuzz, FreeType and xkbcommon. The formula supplies SQLite and wgpu-native. For a manual install, install SQLite and libpq, then place `libwgpu_native.so` from [wgpu-native v29.0.1.1](https://github.com/gfx-rs/wgpu-native/releases/tag/v29.0.1.1) in the extracted `graze/.build/` directory.
 
 ## First query
 

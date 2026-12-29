@@ -38,7 +38,16 @@ else
   strip "$dir/.build/Graze"
   patchelf --set-rpath '$ORIGIN' "$dir/.build/Graze"
 fi
-cp -R "$stage/$nv/bin" "$stage/$nv/share" lib assets graze BLOOD-LICENSE.txt "$dir/"
+cp -R "$stage/$nv/bin" lib assets graze BLOOD-LICENSE.txt "$dir/"
+# Only the API helpers used by the controller and Tree-sitter ship. No TUI
+# plugins, language servers, help index, translations or unrelated parsers.
+runtime=share/nvim/runtime
+mkdir -p "$dir/$runtime/lua/vim"
+cp "$stage/$nv/$runtime/doc/uganda.txt" "$dir/assets/VIM-LICENSE.txt"
+for module in _init_packages _defaults _editor _options _system F fs inspect iter keymap shared treesitter version; do
+  cp "$stage/$nv/$runtime/lua/vim/$module.lua" "$dir/$runtime/lua/vim/"
+done
+cp -R "$stage/$nv/$runtime/lua/vim/treesitter" "$dir/$runtime/lua/vim/"
 cp .build/highlights.scm .build/sql.so "$dir/.build/"
 if [ "$platform" = macos-arm64 ]; then
   codesign -fs - "$dir/.build/sql.so"
@@ -46,7 +55,7 @@ if [ "$platform" = macos-arm64 ]; then
   codesign -fs - "$stage/$folder"
   codesign --verify --strict --deep "$stage/$folder"
 else
-  strip "$dir/.build/sql.so"
+  strip "$dir/.build/sql.so" "$dir/bin/nvim"
 fi
 export GRAZE_HOME=$stage/empty
 "$dir/graze" --version
@@ -54,7 +63,12 @@ export GRAZE_HOME=$stage/empty
 "$dir/graze" shot "$stage/blank.png"
 file="$PWD/.build/dist/graze-$version-$platform.tar.xz"
 export COPYFILE_DISABLE=1
-tar -C "$stage" -cf - "$folder" | xz -9 >"$file"
+tar -C "$stage" -cf "$stage/app.tar" "$folder"
+if [ "$platform" = linux-x86_64 ]; then
+  xz --x86 --lzma2=preset=9e -c "$stage/app.tar" >"$file"
+else
+  xz -9 -c "$stage/app.tar" >"$file"
+fi
 ls -lh "$file"
 test "$(wc -c <"$file")" -lt 5242880 || { echo "5 MiB archive budget exceeded" >&2; exit 1; }
 shasum -a 256 "$file"

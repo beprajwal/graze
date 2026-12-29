@@ -19,8 +19,48 @@ def rejects(*args):
     assert r.returncode and 'error' in json.loads(r.stderr),args
 
 
+def check_aws(home):
+    profile=['example','us-east-1','team/reports','password']
+    cli('connect','remote','postgres://reader@127.0.0.1:15432/reports?sslmode=require')
+    rejects('aws','remote',*profile)
+    rejects('aws','remote',*profile,'missing')
+    cli('forward','jump','ssh -L15432:reports:5432 jump')
+    cli('aws','remote',*profile,'jump')
+    assert 'Start the saved forward' in subprocess.run(
+        ['./graze','test','remote'],capture_output=True,text=True).stderr
+    cli('connect','remote','postgresql://reader@reports.example/reports?sslmode=verify-full')
+    rejects('aws','remote','--debug',*profile[1:])
+    cli('aws','remote',*profile)
+    # Exercise failure paths without invoking a real provider or database.
+    mock=Path(home)/'aws'
+    env=dict(os.environ,PATH=home+os.pathsep+os.environ['PATH'])
+    for output,error in [('echo sensitive-value >&2; exit 1','lookup failed'),
+                         ('echo sensitive-value','JSON password field'),
+                         ("""echo '{"other":"sensitive-value"}'""",'JSON password field')]:
+        mock.write_text('#!/bin/sh\n'+output+'\n')
+        mock.chmod(0o700)
+        r=subprocess.run(['./graze','test','remote'],env=env,capture_output=True,text=True,timeout=5)
+        assert r.returncode and error in r.stderr and 'sensitive-value' not in r.stdout+r.stderr,r
+    assert 'sensitive-value' not in (Path(home)/'connections/remote.json').read_text()
+    cli('forget','connections','remote')
+    cli('forget','forwards','jump')
+
+
 def check(home):
     assert cli('list')['connections']==[]
+    env=dict(os.environ,HOME=home,CODEX_HOME=home+'/.codex')
+    doc=subprocess.check_output(['./graze','skill'],env=env)
+    for target in ['codex','agents','claude']:
+        install=['./graze','skill','install',target]
+        dest=Path(subprocess.check_output(install,env=env,text=True).strip())
+        assert dest==Path(home)/('.'+target)/'skills/graze'
+        assert (dest/'SKILL.md').read_bytes()==doc
+        assert (dest/'agents/openai.yaml').is_file()
+        subprocess.check_output(install,env=env)
+        (dest/'SKILL.md').write_text('custom')
+        assert subprocess.run(install,env=env,capture_output=True).returncode
+        assert (dest/'SKILL.md').read_text()=='custom'
+    check_aws(home)
     seed(home)
     assert cli('test','sample')['ok']
     assert cli('describe','sample','orders')[0]['kind']=='integer'

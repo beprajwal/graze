@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['native/**', 'lib/**', 'assets/**', 'graze', 'test/**', 'build.sh', 'scripts/**', '.github/workflows/packages.yml']
+    paths: ['native/**', 'lib/**', 'assets/**', 'graze', 'test/**', 'build.sh', 'scripts/**', 'skills/**', '.github/workflows/packages.yml']
 permissions:
   contents: read
 jobs:

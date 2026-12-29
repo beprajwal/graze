@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/graze.svg" width="88" alt="Graze logo"></p>
 <h1 align="center">Graze</h1>
-<p align="center">A stupidly simple, no-nonsense, vimesque database client written in Blood.</p>
+<p align="center">A lightweight, fast and native database client written in Blood.<br>Stupidly simple, no-nonsense and vimesque.</p>
 
 ![Blood theme](docs/blood.png)
 
@@ -43,6 +43,18 @@ graze query reports 'SELECT region, count(*) FROM orders GROUP BY region'
 
 The last command publishes the result directly into the open window. Use `graze preview` for intermediate queries. Agents can inspect the highlighted cells with `graze selection` or export a published result with `graze export csv > orders.csv`. See [AGENTS.md](AGENTS.md) for details. Use the same `GRAZE_HOME` for the CLI and window. Data defaults to `~/.graze`. To open a legacy workspace explicitly, run `GRAZE_HOME="$HOME/.quill" graze`.
 
+## Coding agents
+
+Run `graze skill` to read the [bundled agent skill](skills/graze/SKILL.md). Install it without a package manager.
+
+```sh
+graze skill install          # Codex
+graze skill install claude   # Claude Code
+graze skill install agents   # ~/.agents/skills
+```
+
+Start a fresh agent session and try “Use $graze to show order counts by status on reports.” The skill uses the same connections and grid as the desktop app. Installation leaves an existing customized skill untouched.
+
 ## Themes
 
 Press **t** in the grid or use **⌘ K → Change theme**. Preview with the arrow keys and press Enter to save. The first screenshot shows Blood. Switch from the CLI with `graze theme blood`, `graze theme mocha`, `graze theme mint` or `graze theme latte`.
@@ -77,6 +89,18 @@ graze down office
 ```
 
 Forwards use OpenSSH, an IPv4 loopback bind, a private control socket and batch authentication. Set up trusted host keys and your SSH agent first. Use SSH config aliases for complex routing. The paste parser accepts repeated TCP `-L`, `-J`, `-i`, `-p` and common `-fNTn4` flags. It rejects shell expressions, arbitrary SSH options, quoted paths with spaces, remote commands and public bind addresses. Managed forwards stay up until stopped. **Stop forward** affects only Graze's own control socket.
+
+### AWS Secrets Manager
+
+Use the AWS CLI with a signed-in profile and access to the specific secret. Give Graze a password-free PostgreSQL URI, then bind a JSON password field. The final argument names the managed SSH forward.
+
+```sh
+graze connect reports 'postgres://reader@127.0.0.1:15433/reports?sslmode=require'
+graze aws reports work us-east-1 team/reports DB_PASSWORD office
+graze test reports
+```
+
+Graze checks the forward and fetches the field for each connection in a background worker. Only the reference is saved. After a restart, use `graze up office` or **Start forward**. For direct connections, omit the forward and use `sslmode=verify-full` with a trusted server certificate. Running `graze connect` again replaces the saved configuration and clears the AWS binding.
 
 ## Editor and results split
 

@@ -25,6 +25,27 @@ case "${1-}" in
     if [ "${1-}" = shot ]; then export GRAZE_SHOT="$2"; fi
     if [ "${1-}" = _test ]; then export GRAZE_TEST=1; fi
     exec "$nv" --headless -u NONE -n -i NONE --noplugin -c "lua dofile(vim.env.GRAZE_ROOT..'/lib/main.lua')";;
+  skill)
+    src=$GRAZE_ROOT/skills/graze
+    if [ "$#" = 1 ]; then exec cat "$src/SKILL.md"; fi
+    case "$2:${3:-codex}" in
+      install:codex) base=${CODEX_HOME:-$HOME/.codex}/skills;;
+      install:agents) base=$HOME/.agents/skills;;
+      install:claude) base=$HOME/.claude/skills;;
+      *) echo 'Usage: graze skill [install [codex|agents|claude]]' >&2; exit 1;;
+    esac
+    dest=$base/graze
+    mkdir -p "$base"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      if ! diff -qr "$src" "$dest" >/dev/null; then
+        echo "Existing skill differs. Review $dest before replacing it." >&2
+        exit 1
+      fi
+    else
+      mkdir "$dest"
+      cp -R "$src/SKILL.md" "$src/agents" "$dest/"
+    fi
+    echo "$dest";;
   --version)
     if [ -r "$GRAZE_ROOT/VERSION" ]; then
       read -r version < "$GRAZE_ROOT/VERSION"

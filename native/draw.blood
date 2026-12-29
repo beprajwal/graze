@@ -70,18 +70,9 @@ fn titlebar(t: Theme, mut v: ui.View<u8>, w: f32) {
     box(mut v,0.0,0.0,w,34.0,t.pane,0.0)
     box(mut v,0.0,33.0,w,1.0,t.rule,0.0)
     let x = w/2.0-31.0
-    if t.label=="Blood" {
-        // The rounded droplet silhouette from Blood's site favicon.
-        for i in 0..10u64 {
-            let d = i.to_f32()*0.53
-            box(mut v,x+6.0-d,9.0+i.to_f32(),2.0+d*2.0,2.0,t.button,1.0)
-        }
-        box(mut v,x+1.0,13.0,12.0,12.0,t.button,6.0)
-    } else {
-        for i in 0..3u64 {
-            let d=i.to_f32()*4.5
-            box(mut v,x+d,12.0-i.to_f32(),3.0,11.0,t.accent,1.5)
-        }
+    for i in 0..3u64 {
+        let d=i.to_f32()*4.5
+        box(mut v,x+d,12.0-i.to_f32(),3.0,11.0,t.accent,1.5)
     }
     label(mut v,x+20.0,6.0,65.0,"Graze",t.ink,14.0,bold)
 }

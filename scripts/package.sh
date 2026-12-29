@@ -45,7 +45,7 @@ else
   patchelf --set-rpath '$ORIGIN' "$dir/.build/Graze"
 fi
 printf '%s\n' "$version" > "$dir/VERSION"
-cp -R "$stage/$nv/bin" lib assets graze BLOOD-LICENSE.txt "$dir/"
+cp -R "$stage/$nv/bin" lib assets skills graze BLOOD-LICENSE.txt "$dir/"
 # Only the API helpers used by the controller and Tree-sitter ship. No TUI
 # plugins, language servers, help index, translations or unrelated parsers.
 runtime=share/nvim/runtime

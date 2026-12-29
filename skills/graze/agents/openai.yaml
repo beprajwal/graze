@@ -1,0 +1,4 @@
+interface:
+  display_name: "Graze"
+  short_description: "Inspect databases and publish results to the Graze grid"
+  default_prompt: "Use $graze to inspect the requested database and show the results in the grid."

@@ -85,7 +85,7 @@ local function task(action, name, sql, done)
   end
   return vim.system(
     args,
-    { stdin = sql, timeout = 36000 },
+    { stdin = sql, timeout = 52000 },
     vim.schedule_wrap(function(res)
       if closed then
         return

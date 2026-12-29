@@ -14,6 +14,9 @@ local function main()
   end
   if cmd == 'connect' then
     return S.connection(a, vim.trim(input()))
+  elseif cmd == 'aws' then
+    assert(not arg[8], 'Unexpected argument after forward')
+    return require('aws').bind(a, b, arg[4], arg[5], arg[6], arg[7])
   elseif cmd == 'list' then
     local connections = {}
     for _, name in ipairs(S.list('connections')) do
@@ -84,9 +87,12 @@ local function main()
     assert(vim.uv.fs_unlink(S.path(a, b)))
     return { removed = b }
   elseif cmd == 'help' or cmd == '--help' or cmd == '-h' then
-    io.write([[Graze • A stupidly simple, no-nonsense, vimesque database client written in Blood.
+    io.write([[Graze • A lightweight, fast and native database client written in Blood.
+  graze skill                            print the bundled agent skill
+  graze skill install [codex|agents|claude]  install the skill
   graze [open]                          native window
   graze connect NAME URI|-              PostgreSQL or sqlite:/path
+  graze aws NAME PROFILE REGION SECRET FIELD [FORWARD]
   graze list | schema NAME | test NAME  inspect the workspace
   graze describe NAME TABLE             columns and types
   graze query NAME SQL|-                run and show a result

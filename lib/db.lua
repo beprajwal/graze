@@ -153,16 +153,22 @@ local types = {
   [3802] = 'jsonb',
 }
 local function postgres(config, sql, out, add)
+  local password = config.aws and require('aws').password(config) or nil
   local pg = library({
     'pq',
     'libpq.so.5',
     '/opt/homebrew/opt/libpq/lib/libpq.5.dylib',
     '/usr/local/opt/libpq/lib/libpq.5.dylib',
   }, 'Install libpq for PostgreSQL')
-  local keys =
-    ffi.new('const char*[5]', { 'dbname', 'connect_timeout', 'application_name', 'client_encoding' })
-  local vals = ffi.new('const char*[5]', { config.uri, '7', 'graze', 'UTF8' })
+  local keys = ffi.new('const char*[6]', {
+    'dbname', 'connect_timeout', 'application_name', 'client_encoding', password and 'password' or nil,
+  })
+  local vals = ffi.new('const char*[6]', { config.uri, '7', 'graze', 'UTF8', password })
   local c = pg.PQconnectdbParams(keys, vals, 1)
+  -- Keep the Lua string alive until libpq has copied its contents.
+  if password then
+    vals[4] = nil
+  end
   local res
   local function check(ok)
     if not ok then

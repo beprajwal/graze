@@ -44,10 +44,10 @@ cp -R "$stage/$nv/bin" lib assets graze BLOOD-LICENSE.txt "$dir/"
 runtime=share/nvim/runtime
 mkdir -p "$dir/$runtime/lua/vim"
 cp "$stage/$nv/$runtime/doc/uganda.txt" "$dir/assets/VIM-LICENSE.txt"
-for module in _init_packages _defaults _editor _options _system F fs inspect iter keymap shared treesitter version; do
+for module in _init_packages _defaults _editor _options _system F func fs inspect iter keymap shared treesitter version; do
   cp "$stage/$nv/$runtime/lua/vim/$module.lua" "$dir/$runtime/lua/vim/"
 done
-cp -R "$stage/$nv/$runtime/lua/vim/treesitter" "$dir/$runtime/lua/vim/"
+cp -R "$stage/$nv/$runtime/lua/vim/treesitter" "$stage/$nv/$runtime/lua/vim/func" "$dir/$runtime/lua/vim/"
 cp .build/highlights.scm .build/sql.so "$dir/.build/"
 if [ "$platform" = macos-arm64 ]; then
   codesign -fs - "$dir/.build/sql.so"

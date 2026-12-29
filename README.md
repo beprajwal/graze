@@ -45,7 +45,13 @@ The last command publishes the result directly into the open window. Use `graze 
 
 ## Coding agents
 
-Run `graze skill` to read the [bundled agent skill](skills/graze/SKILL.md). Install it without a package manager.
+Use the [Graze skill](skills/graze/SKILL.md) to inspect schemas and selected cells, run read-only SQL and show results in the native grid. Install Graze first, then add the skill to your agent.
+
+```sh
+npx skills add beprajwal/graze --skill graze
+```
+
+Search the [Skills directory](https://skills.sh/) with `npx skills find graze`. You can also read the bundled copy with `graze skill` and install it directly without Node.
 
 ```sh
 graze skill install          # Codex

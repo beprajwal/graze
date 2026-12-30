@@ -79,7 +79,7 @@ Press **t** in the grid or use **⌘ K → Change theme**. Preview with the arro
 
 ## Connect and forward
 
-**Connect via saved forward** starts a saved tunnel if needed and fills in the local address. Choose a port when the command forwards more than one. **Test connection** runs a read-only check.
+**Connect via saved forward** fills in the local address. Graze starts the tunnel when it needs the database. Choose a port when the command forwards more than one. **Test connection** runs a read-only check.
 
 Paste a full database URI into the grid with **⌘ V**, type a name and press Enter. Paste an SSH command the same way, then use **⌘ K → Start forward**. For an existing tunnel, **Find local forwards** offers listening ports from SSH, kubectl and several other local clients. Select one to prefill a PostgreSQL address and append the database name. Discovery uses local process and listener information via lsof. It does not connect to those ports or take ownership of them.
 
@@ -96,10 +96,12 @@ graze down office
 
 Forwards use OpenSSH, an IPv4 loopback bind, a private control socket and batch authentication. Set up trusted host keys and your SSH agent first. Use SSH config aliases for complex routing. The paste parser accepts repeated TCP `-L`, `-J`, `-i`, `-p` and common `-fNTn4` flags. It rejects shell expressions, arbitrary SSH options, quoted paths with spaces, remote commands and public bind addresses. Graze sends SSH keepalives after 15 seconds of inactivity and allows two missed replies.
 
-### Reconnect after sleep
+### Reopening Graze and reconnecting after sleep
 
 **Connect via saved forward** links the connection to its managed tunnel. From the CLI, pass the forward name as the last argument to `graze connect` or `graze aws`. Connections to ports discovered outside Graze stay independent.
 
+- At launch, Graze restores the last selected connection and loads its schema in the background. A newer result published while the app was closed takes priority. The app leaves other saved connections idle.
+- Each PostgreSQL session closes when its query finishes. OpenSSH closes automatically started tunnels after five minutes without active forwarded connections. Explicitly started forwards can stay up for other clients.
 - Opening a linked database or running a query starts a lost tunnel on demand. If SSH still responds locally but the PostgreSQL handshake times out, Graze rebuilds the tunnel and retries the handshake once. It never replays SQL.
 - `graze check office` checks the local SSH master. Use `graze test reports` to check the full database connection.
 - Choose **⌘ K → Reconnect forward** or run `graze reconnect office` to replace a managed session, including all its forwarded ports. This interrupts active connections on those ports.

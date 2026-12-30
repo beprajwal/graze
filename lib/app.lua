@@ -260,18 +260,27 @@ local function cancel()
     show('Cancelled')
   end
 end
+local function remember(source, id)
+  if shot == '' then
+    S.put('settings', 'active', { source = source, result = id, latest = s.history[1] })
+  end
+end
 local function choose(name)
   cancel()
   load('')
   s.source = name
+  remember(name)
   s.grid = G.new()
   s.title = 'Query'
   s.focus = 'grid'
   refresh()
   show('Choose a table or press e to edit SQL')
 end
-local function result(data)
+local function result(data, restoring)
   cancel()
+  if not restoring then
+    remember(data.source, data.id)
+  end
   load(data.sql)
   if s.source ~= data.source then
     s.source = data.source
@@ -435,7 +444,7 @@ local function connect(value, forward)
   show(forward and 'Use the saved 127.0.0.1 port and add the database name'
     or 'name postgres://user@localhost:5432/db   or   name sqlite:/path')
 end
-local function operate(name, action, nextStep)
+local function operate(name, action)
   show('SSH ' .. name .. '…')
   task(action, name, nil, function(data, err)
     if err then
@@ -450,9 +459,6 @@ local function operate(name, action, nextStep)
       if current.forward == name or (current.aws and current.aws.forward == name) then
         refresh()
       end
-    end
-    if nextStep then
-      nextStep(data)
     end
   end)
 end
@@ -552,18 +558,16 @@ command = function(cmd)
       end
     end)
   elseif cmd == 'Connect via saved forward' then
-    ask('Start or use SSH forward', S.list('forwards'), function(name)
-      local function nextStep(data)
-        local function use(p)
-          connect('db' .. p .. ' postgres://127.0.0.1:' .. p .. '/', name)
-        end
-        if #data.ports == 1 then
-          use(data.ports[1])
-        else
-          ask('Local port', vim.tbl_map(tostring, data.ports), use)
-        end
+    ask('Saved SSH forward', S.list('forwards'), function(name)
+      local ports = T.parse(S.get('forwards', name).command).ports
+      local function use(p)
+        connect('db' .. p .. ' postgres://127.0.0.1:' .. p .. '/', name)
       end
-      operate(name, 'up', nextStep)
+      if #ports == 1 then
+        use(ports[1])
+      else
+        ask('Local port', vim.tbl_map(tostring, ports), use)
+      end
     end)
   elseif cmd == 'Save SSH forward' then
     ask('Name + ssh', nil, function(line)
@@ -1393,12 +1397,20 @@ local function start()
   listen()
   s.history = S.list('runs')
   local sources = S.list('connections')
-  local previous = s.history[1] and S.get('runs', s.history[1])
+  -- Restore the last selection unless a newer result was published while
+  -- closed. Loading a snapshot never executes its SQL.
+  local active = S.get('settings', 'active', {})
+  local source, id = sources[1], s.history[1]
+  if active.source and vim.tbl_contains(sources, active.source) and active.latest == id then
+    source = active.source
+    id = active.result and vim.tbl_contains(s.history, active.result) and active.result or nil
+  end
+  local previous = id and S.get('runs', id)
   reflow()
   if previous and vim.tbl_contains(sources, previous.source) then
-    result(previous)
+    result(previous, true)
   else
-    s.source = sources[1]
+    s.source = source
     refresh()
     load(s.source and 'SELECT 1;' or '-- Paste a database URI or SSH command into the grid to connect.')
     words()

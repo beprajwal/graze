@@ -115,7 +115,7 @@ local function stop(path, target)
   )
 end
 
-local function start(path, f)
+local function start(path, f, automatic)
   local args = {
     'ssh',
     '-S',
@@ -133,6 +133,11 @@ local function start(path, f)
     '-o',
     'ServerAliveCountMax=2',
   }
+  -- Let OpenSSH retire an on-demand master once all forwarded channels
+  -- have been idle. Explicitly started forwards can serve other clients.
+  if automatic then
+    vim.list_extend(args, { '-o', 'ControlPersist=300' })
+  end
   vim.list_extend(args, f.flags)
   table.insert(args, f.target)
   local opts = {}
@@ -180,7 +185,7 @@ function M.save(name, command)
   local data = M.parse(command)
   locked(name, function(path)
     stopped(name, path)
-    S.put('forwards', name, { command = command, paused = true })
+    S.put('forwards', name, { command = command })
   end)
   return data
 end
@@ -209,7 +214,7 @@ function M.tunnel(name, action, previous)
         pid = nil
       end
       if not pid then
-        pid = start(path, f)
+        pid = start(path, f, action == 'ensure')
       end
       if saved.paused then
         saved.paused = nil

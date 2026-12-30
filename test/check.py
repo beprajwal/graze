@@ -30,6 +30,7 @@ def check_aws(home):
     rejects('connect','remote','postgres://reader@127.0.0.1:15431/reports','jump')
     rejects('connect','remote','postgres://reader@db.example:15432/reports','jump')
     cli('aws','remote',*profile,'jump')
+    cli('down','jump')
     assert 'Start the saved forward' in subprocess.run(
         ['./graze','test','remote'],capture_output=True,text=True).stderr
     cli('connect','remote','postgresql://reader@reports.example/reports?sslmode=verify-full')

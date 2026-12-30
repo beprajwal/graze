@@ -1,4 +1,5 @@
 import concurrent.futures
+import select
 import tempfile, os, json, socket, subprocess, time, secrets, contextlib
 from pathlib import Path
 def cmd(*args, **opts):
@@ -45,7 +46,8 @@ MaxSessions 0
 AllowTcpForwarding local
 PermitOpen 127.0.0.1:{db}
 ''')
-    (d/'ssh').write_text(f'#!/bin/sh\nexec /usr/bin/ssh -F /dev/null -o UserKnownHostsFile={d}/known -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o IdentityAgent=none "$@"\n')
+    # Shorten the idle timeout only in this test's private SSH wrapper.
+    (d/'ssh').write_text(f'#!/bin/bash\nexec /usr/bin/ssh -F /dev/null -o UserKnownHostsFile={d}/known -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o IdentityAgent=none "${{@/ControlPersist=300/ControlPersist=2}}"\n')
     (d/'ssh').chmod(0o700)
     os.environ['PATH']=tmp+':'+os.environ['PATH']
     daemon=subprocess.Popen(['/usr/sbin/sshd','-D','-e','-f',d/'server'])
@@ -109,6 +111,48 @@ PermitOpen 127.0.0.1:{db}
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         assert all(r['ok'] for r in pool.map(lambda n:graze('test',n),['one','two']))
     print('Concurrent connections recovered a dead SSH master',flush=True)
+    # Close after selecting a database without running SQL. Its managed SSH
+    # session should expire. Reopen and fetch only that source's schema.
+    def window(source, switch=None):
+        proc=subprocess.Popen(['./graze','_test'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0)
+        try:
+            deadline=time.monotonic()+12
+            while time.monotonic()<deadline:
+                assert select.select([proc.stdout],[],[],3)[0], 'No frame from Graze'
+                frame=json.loads(proc.stdout.readline())
+                assert not frame['error'],frame['note']
+                assert frame['source']==source,(frame['source'],source)
+                if not any(i['icon']=='table' and i['label']=='orders' for i in frame['sidebar']):
+                    continue
+                if not switch:
+                    return frame
+                item=next(i for i in frame['sidebar'] if i['icon']=='source' and i['label']==switch)
+                event=['click',60*16,(item['y']+10)*16,0,'']
+                proc.stdin.write((json.dumps(event)+'\n').encode())
+                source,switch=switch,None
+            raise AssertionError('Schema did not load')
+        finally:
+            proc.stdin.close()
+            proc.wait(timeout=4)
+            proc.stdout.close()
+    def wait_for_idle():
+        # TCP probes would count as traffic and prevent expiry.
+        for _ in range(120):
+            if not control.exists():
+                return
+            time.sleep(.05)
+        raise AssertionError('Idle SSH master stayed open')
+    history=graze('history')
+    window('external','one')
+    wait_for_idle()
+    assert window('one')['total']==0
+    assert control.exists() and history==graze('history')
+    print('Reopened the selected database after idle SSH expiry without replaying SQL',flush=True)
+    graze('query','external','SELECT 42')
+    wait_for_idle()
+    assert window('external')['total']==1
+    assert not control.exists()
+    print('Restored a newer agent result without opening unrelated tunnels',flush=True)
     graze('reconnect','test')
     assert graze('test','one')['ok']
     graze('down','test')

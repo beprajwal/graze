@@ -136,7 +136,9 @@ In the grid, drag across cells, Shift-click the opposite corner or hold Shift an
 | `e` / `i` | Focus SQL in Normal / Insert mode |
 | Esc | Return to Normal, then grid. Close detail or clear a selection or filter |
 | ⌘ Enter / ⌘ S | Run or cancel the current buffer / save a named script |
-| `hjkl`, `gg`, `G`, `0`, `$`, Ctrl D/U | Move through rows and columns |
+| `hjkl`, `gg`, `G`, `0`, `$` | Move through rows and columns |
+| Ctrl D/U · Ctrl F/B · Ctrl E/Y | Scroll half a page, a full page or one line in the focused pane |
+| `zt`, `zz`, `zb` | Position the current grid row or SQL line at the top, center or bottom |
 | `/`, `s`, `+`, `-` | Filter visible result set, toggle sort, adjust column width |
 | `v` then motions then `y` | Copy a rectangular selection as TSV |
 | Shift + arrows / Shift-click / drag | Select a rectangle. ⌘ C copies, Esc clears |

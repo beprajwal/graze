@@ -123,7 +123,32 @@ def check(home):
             key(c)
         key(13)
     try:
-        wait(lambda f:f['total']==360)
+        frame=wait(lambda f:f['total']==360)
+        ctrl=8 if os.uname().sysname=='Darwin' else 1
+        height=len(frame['rows'])
+        half,page=height//2,height-2
+        def grid(row, top):
+            f=wait(lambda f:f['row']==row and f['top']==top and f['focus']=='grid')
+            assert f['rows'][0]['num']==top+1 and not f['copy']
+        key('d',ctrl);grid(half+1,half)
+        key('u',ctrl);grid(1,0)
+        key('f',ctrl);grid(page+1,page)
+        key('f',ctrl);grid(2*page+1,2*page)
+        key('z');key('z');grid(2*page+1,2*page-half)
+        key('e',ctrl);grid(2*page+1,2*page-half+1)
+        key('y',ctrl);grid(2*page+1,2*page-half)
+        key('z');key('b');grid(2*page+1,2*page-height+1)
+        key('z');key('t');grid(2*page+1,2*page)
+        key('b',ctrl);grid(page+1,page)
+        key('g',2);grid(360,360-height)
+        key('g');key('g');grid(1,0)
+        key(9)
+        wait(lambda f:f['focus']=='rail')
+        key('f',ctrl)
+        wait(lambda f:any(i['focused'] and i['icon']=='result' for i in f['sidebar']))
+        key('g');key('g')
+        wait(lambda f:any(i['focused'] and i['icon']=='source' for i in f['sidebar']))
+        key(27);grid(1,0)
         command('Reconnect forward')
         wait(lambda f:f['caption']=='Reconnect forward')
         key(27)
@@ -135,7 +160,12 @@ def check(home):
         assert wait(lambda f:f['line']==100)['editorFirst']==95
         key('g');time.sleep(.04);key('g')
         wait(lambda f:f['line']==1)
-        ctrl=8 if os.uname().sysname=='Darwin' else 1
+        key('f',ctrl)
+        wait(lambda f:f['editorFirst']>0 and f['line']>1)
+        key('b',ctrl)
+        wait(lambda f:f['editorFirst']==0)
+        key('g');key('g')
+        wait(lambda f:f['line']==1)
         key('d',ctrl)
         wait(lambda f:f['editorFirst']==2)
         key('u',ctrl)

@@ -829,6 +829,17 @@ local function char(code)
     128 + code % 64
   )
 end
+local function scrollDelta(k, ctrl, height)
+  local half = max(1, floor(height / 2))
+  local page = max(1, height - 2)
+  if k == 'PageDown' or ctrl and k == 'f' then return page end
+  if k == 'PageUp' or ctrl and k == 'b' then return -page end
+  if not ctrl then return end
+  if k == 'd' then return half end
+  if k == 'u' then return -half end
+  if k == 'e' then return 1 end
+  if k == 'y' then return -1 end
+end
 local function key(code, mods, paste)
   local cmd, shift, ctrl = bit.band(mods, 1) ~= 0, bit.band(mods, 2) ~= 0, bit.band(mods, 8) ~= 0
   local k = keys[code] or char(code)
@@ -839,6 +850,8 @@ local function key(code, mods, paste)
     cmd, ctrl = false, true
   end
   local g = s.grid
+  local prefix = s.prefix
+  s.prefix = nil
   if s.prompt then
     if cmd and k == 'k' then
       k = 'Esc'
@@ -848,7 +861,14 @@ local function key(code, mods, paste)
     return promptKey(k, ctrl, paste)
   end
   if s.panel then
-    if k == 'Esc' or k == 'CR' or k == '?' then
+    local delta = scrollDelta(k, ctrl, max(1, floor((s.h - 138) / 20)))
+    if delta then
+      s.panel.top = s.panel.top + delta
+    elseif k == 'G' then
+      s.panel.top = #s.panel.lines
+    elseif k == 'g' then
+      if prefix == 'g' then s.panel.top = 1 else s.prefix = 'g' end
+    elseif k == 'Esc' or k == 'CR' or k == '?' then
       s.panel = nil
     elseif s.panel.title ~= 'Keyboard shortcuts' and (k == 'y' or cmd and k == 'c') then
       copy(false, true)
@@ -924,13 +944,43 @@ local function key(code, mods, paste)
   if cmd then
     return
   end
+  local rail = s.focus == 'rail'
+  if not ctrl and not rail and prefix == 'z' and (k == 't' or k == 'z' or k == 'b') then
+    local offset = k == 't' and 0 or k == 'z' and floor(s.capacity / 2) or s.capacity - 1
+    g.top = g.r - offset
+    return
+  end
+  if not ctrl and (k == 'g' or k == 'z' and not rail) then
+    if k == 'g' and prefix == 'g' then
+      if rail then
+        s.at = 1
+        step(1)
+      else
+        g.r, g.top = 1, 1
+      end
+    else
+      s.prefix = k
+    end
+    return
+  end
+  local height = rail and max(1, #s.visible) or s.capacity
+  local delta = scrollDelta(k, ctrl, height)
+  if rail and (delta or k == 'G') then
+    if k == 'G' then
+      s.at = #s.rail
+    else
+      for _ = 1, math.abs(delta) do step(delta > 0 and 1 or -1) end
+      s.offset = max(1, min(s.at, s.offset + delta))
+    end
+    return
+  end
   if k == 't' then
     return command('Change theme')
   end
   if k == '?' then
     return command('Keyboard help')
   end
-  if k == 'e' or k == 'i' then
+  if not ctrl and (k == 'e' or k == 'i') then
     s.focus = 'editor'
     if k == 'i' then
       api.nvim_input('i')
@@ -959,9 +1009,10 @@ local function key(code, mods, paste)
       g.anchor = nil
     end
   end
-  local half = max(1, floor(s.capacity / 2))
   local page = g.data.page
-  if k == 'j' or k == 'Down' then
+  if delta then
+    g:scroll(delta, s.capacity, k == 'e' or k == 'y')
+  elseif k == 'j' or k == 'Down' then
     g.r = g.r + 1
   elseif k == 'k' or k == 'Up' then
     g.r = g.r - 1
@@ -971,16 +1022,12 @@ local function key(code, mods, paste)
     g.c = g.c + 1
   elseif k == 'G' or k == 'End' then
     g.r = #g.rows
-  elseif k == 'g' and s.lastG then
-    g.r = 1
   elseif k == '0' or k == 'Home' then
     g.c = 1
   elseif k == '$' then
     g.c = #g.cols
-  elseif k == 'd' or k == 'PageDown' then
-    g.r = g.r + half
-  elseif k == 'u' or k == 'PageUp' then
-    g.r = g.r - half
+  elseif k == 'd' or k == 'u' then
+    g:scroll(scrollDelta(k, true, s.capacity), s.capacity)
   elseif k == 'v' then
     if g.anchor then
       g.anchor = nil
@@ -1022,7 +1069,6 @@ local function key(code, mods, paste)
       end
     end
   end
-  s.lastG = k == 'g'
   g.r = max(1, min(#g.rows, g.r))
   g.c = max(1, min(#g.cols, g.c))
 end
@@ -1232,6 +1278,7 @@ local function event(e)
     return
   end
   local x, y = a / 16, b / 16
+  if kind == 'click' or kind == 'wheel' then s.prefix = nil end
   if kind == 'key' or kind == 'click' or kind == 'paste' then
     s.selecting = nil
     edge:stop()

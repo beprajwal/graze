@@ -238,6 +238,13 @@ local function cell(v, col, def, t, selected)
     selected = selected,
   }
 end
+-- Half/full pages carry the cursor with the viewport. Ctrl-E/Y move
+-- only the viewport until the selected row would leave the screen.
+function G:scroll(delta, count, lineOnly)
+  self.top = clamp(self.top + delta, 1, #self.rows - count + 1)
+  local row = lineOnly and self.r or self.r + delta
+  self.r = clamp(row, self.top, min(#self.rows, self.top + count - 1))
+end
 function G:view(frame, w, count, t)
   local n = #self.rows
   self.r = clamp(self.r, 1, n)

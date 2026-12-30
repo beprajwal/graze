@@ -136,8 +136,15 @@ local function start(path, f)
   vim.list_extend(args, f.flags)
   table.insert(args, f.target)
   local opts = {}
-  -- A Finder or agent worker may not inherit the login session's socket.
-  if jit.os == 'OSX' and not vim.env.SSH_AUTH_SOCK then
+  -- Long-lived agents may inherit an absolute path from an expired login.
+  -- Respect working sockets and explicit opt-outs such as SSH_AUTH_SOCK=none.
+  local inherited = vim.env.SSH_AUTH_SOCK
+  local missing = not inherited
+  if jit.os == 'OSX' and inherited and inherited:sub(1, 1) == '/' then
+    local _, _, code = uv.fs_stat(inherited)
+    missing = code == 'ENOENT'
+  end
+  if jit.os == 'OSX' and missing then
     local agent = vim.system({ '/bin/launchctl', 'getenv', 'SSH_AUTH_SOCK' }):wait(1500)
     local sock = vim.trim(agent.stdout or '')
     local stat = agent.code == 0 and sock ~= '' and uv.fs_stat(sock)

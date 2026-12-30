@@ -139,6 +139,7 @@ local commands = {
   'Save SSH forward',
   'Find local forwards',
   'Start forward',
+  'Reconnect forward',
   'Stop forward',
   'Save script',
   'Open script',

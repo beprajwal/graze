@@ -88,13 +88,22 @@ graze discover
 graze forward office 'ssh -N -L 15432:db.internal:5432 -L 15433:reports.internal:5432 user@jump'
 graze up office
 graze check office
-graze connect reports postgres://reader@127.0.0.1:15433/reports
+graze connect reports postgres://reader@127.0.0.1:15433/reports office
 graze connect local sqlite:/absolute/path/data.sqlite
 graze list
 graze down office
 ```
 
-Forwards use OpenSSH, an IPv4 loopback bind, a private control socket and batch authentication. Set up trusted host keys and your SSH agent first. Use SSH config aliases for complex routing. The paste parser accepts repeated TCP `-L`, `-J`, `-i`, `-p` and common `-fNTn4` flags. It rejects shell expressions, arbitrary SSH options, quoted paths with spaces, remote commands and public bind addresses. Managed forwards stay up until stopped. **Stop forward** affects only Graze's own control socket.
+Forwards use OpenSSH, an IPv4 loopback bind, a private control socket and batch authentication. Set up trusted host keys and your SSH agent first. Use SSH config aliases for complex routing. The paste parser accepts repeated TCP `-L`, `-J`, `-i`, `-p` and common `-fNTn4` flags. It rejects shell expressions, arbitrary SSH options, quoted paths with spaces, remote commands and public bind addresses. Graze sends SSH keepalives after 15 seconds of inactivity and allows two missed replies.
+
+### Reconnect after sleep
+
+**Connect via saved forward** links the connection to its managed tunnel. From the CLI, pass the forward name as the last argument to `graze connect` or `graze aws`. Connections to ports discovered outside Graze stay independent.
+
+- Opening a linked database or running a query starts a lost tunnel on demand. If SSH still responds locally but the PostgreSQL handshake times out, Graze rebuilds the tunnel and retries the handshake once. It never replays SQL.
+- `graze check office` checks the local SSH master. Use `graze test reports` to check the full database connection.
+- Choose **⌘ K → Reconnect forward** or run `graze reconnect office` to replace a managed session, including all its forwarded ports. This interrupts active connections on those ports.
+- **Stop forward** or `graze down office` pauses automatic recovery until you explicitly start or reconnect the forward.
 
 ### AWS Secrets Manager
 
@@ -106,7 +115,7 @@ graze aws reports work us-east-1 team/reports DB_PASSWORD office
 graze test reports
 ```
 
-Graze checks the forward and fetches the field for each connection in a background worker. Only the reference is saved. After a restart, use `graze up office` or **Start forward**. For direct connections, omit the forward and use `sslmode=verify-full` with a trusted server certificate. Running `graze connect` again replaces the saved configuration and clears the AWS binding.
+Graze checks the forward and fetches the field for each connection in a background worker. Only the reference is saved. For direct connections, omit the forward and use `sslmode=verify-full` with a trusted server certificate. Running `graze connect` again replaces the saved configuration and clears the AWS binding.
 
 ## Editor and results split
 
@@ -147,7 +156,7 @@ SQL editing uses Neovim without user plugins. Tab accepts an insert-mode complet
 
 The native renderer uses [Blood ui](https://github.com/anomalyco/blood/tree/v0.0.26/pkg/ui). LuaJIT inside headless Neovim runs the controller, editor and CLI. Database workers load SQLite or libpq on demand. The agent interface is a local read-only Unix socket.
 
-Use Blood 0.0.26, Neovim 0.11.5 with LuaJIT, a C compiler and the build tools for your platform. On macOS install Xcode Command Line Tools. For Linux dependencies and the pinned renderer see [the Linux workflow](.github/workflows/linux.yml).
+Use Blood 0.0.26, Neovim 0.11.5 with LuaJIT, a C compiler and the build tools for your platform. On macOS install Xcode Command Line Tools. For Linux dependencies and the pinned renderer see [the package workflow](.github/workflows/packages.yml).
 
 ```sh
 ./build.sh
@@ -159,7 +168,7 @@ scripts/package.sh
 
 The integration tests generate synthetic data in temporary workspaces. It is excluded from release builds. Run `python3 test/postgres_ssh.py` on macOS with PostgreSQL command line tools and OpenSSH to exercise two managed forwards and an independent forward.
 
-Blood's theme uses the [Blood palette and droplet](https://blood-lang.org). See [Blood's license](BLOOD-LICENSE.txt), the [JetBrains Mono license](assets/fonts/OFL.txt), [Neovim license](assets/NVIM-LICENSE.txt) and [SQL grammar license](assets/SQL-LICENSE.txt).
+Blood's theme uses the [Blood palette](https://blood-lang.org). See [Blood's license](BLOOD-LICENSE.txt), the [JetBrains Mono license](assets/fonts/OFL.txt), [Neovim license](assets/NVIM-LICENSE.txt) and [SQL grammar license](assets/SQL-LICENSE.txt).
 
 ## Releases
 

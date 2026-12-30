@@ -152,8 +152,31 @@ local types = {
   [2950] = 'uuid',
   [3802] = 'jsonb',
 }
+local function lostTransport(message)
+  message = message:lower()
+  for _, detail in ipairs({
+    'timeout expired',
+    'connection timed out',
+    'connection refused',
+    'connection reset by peer',
+    'server closed the connection unexpectedly',
+    'ssl syscall error: eof detected',
+  }) do
+    if message:find(detail, 1, true) then
+      return true
+    end
+  end
+  return false
+end
 local function postgres(config, sql, out, add)
-  local password = config.aws and require('aws').password(config) or nil
+  local forward = config.aws and config.aws.forward or config.forward
+  local password, session
+  if config.aws then
+    password, session = require('aws').password(config)
+  elseif forward then
+    store.forwardPort(config.uri, forward)
+    session = require('tunnels').tunnel(forward, 'ensure')
+  end
   local pg = library({
     'pq',
     'libpq.so.5',
@@ -165,6 +188,13 @@ local function postgres(config, sql, out, add)
   })
   local vals = ffi.new('const char*[6]', { config.uri, '7', 'graze', 'UTF8', password })
   local c = pg.PQconnectdbParams(keys, vals, 1)
+  -- An SSH master can still answer -O check after its network path dies.
+  -- Retry only the initial handshake, before sending any SQL.
+  if session and pg.PQstatus(c) ~= 0 and lostTransport(ffi.string(pg.PQerrorMessage(c))) then
+    pg.PQfinish(c)
+    require('tunnels').tunnel(forward, 'ensure', session)
+    c = pg.PQconnectdbParams(keys, vals, 1)
+  end
   -- Keep the Lua string alive until libpq has copied its contents.
   if password then
     vals[4] = nil

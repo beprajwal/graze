@@ -1,5 +1,7 @@
 """Exercise the real editor, CLI, agent socket and controller without a display."""
 import json
+import hashlib
+import socket
 import os
 import queue
 import subprocess
@@ -25,6 +27,8 @@ def check_aws(home):
     rejects('aws','remote',*profile)
     rejects('aws','remote',*profile,'missing')
     cli('forward','jump','ssh -L15432:reports:5432 jump')
+    rejects('connect','remote','postgres://reader@127.0.0.1:15431/reports','jump')
+    rejects('connect','remote','postgres://reader@db.example:15432/reports','jump')
     cli('aws','remote',*profile,'jump')
     assert 'Start the saved forward' in subprocess.run(
         ['./graze','test','remote'],capture_output=True,text=True).stderr
@@ -42,6 +46,16 @@ def check_aws(home):
         r=subprocess.run(['./graze','test','remote'],env=env,capture_output=True,text=True,timeout=5)
         assert r.returncode and error in r.stderr and 'sensitive-value' not in r.stdout+r.stderr,r
     assert 'sensitive-value' not in (Path(home)/'connections/remote.json').read_text()
+    path=Path(home)/'sockets'/hashlib.sha256(b'jump').hexdigest()[:12]
+    path.write_text('preserve me')
+    rejects('up','jump')
+    assert path.read_text()=='preserve me'
+    path.unlink()
+    with socket.socket(socket.AF_UNIX) as stale:
+        stale.bind(str(path))
+    rejects('check','jump')
+    assert not path.exists()
+    cli('down','jump')
     cli('forget','connections','remote')
     cli('forget','forwards','jump')
 
@@ -109,6 +123,10 @@ def check(home):
         key(13)
     try:
         wait(lambda f:f['total']==360)
+        command('Reconnect forward')
+        wait(lambda f:f['caption']=='Reconnect forward')
+        key(27)
+        wait(lambda f:not f['caption'])
         send('wheel',0,-640,0,'8000,1920')
         assert wait(lambda f:f['editorFirst']==2)['row']==1
         key('e')

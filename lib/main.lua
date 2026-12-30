@@ -13,7 +13,8 @@ local function main()
     return table.concat(arg, ' ', 3)
   end
   if cmd == 'connect' then
-    return S.connection(a, vim.trim(input()))
+    assert(not arg[5], 'Expected a URI and optional saved forward')
+    return S.connection(a, vim.trim(b and b ~= '-' and b or io.read('*a')), arg[4])
   elseif cmd == 'aws' then
     assert(not arg[8], 'Unexpected argument after forward')
     return require('aws').bind(a, b, arg[4], arg[5], arg[6], arg[7])
@@ -74,7 +75,7 @@ local function main()
     return require('tunnels').discover()
   elseif cmd == 'forward' then
     return require('tunnels').save(a, vim.trim(input()))
-  elseif cmd == 'up' or cmd == 'check' or cmd == 'down' then
+  elseif cmd == 'up' or cmd == 'reconnect' or cmd == 'check' or cmd == 'down' then
     return require('tunnels').tunnel(a, cmd)
   elseif cmd == 'forget' then
     assert(
@@ -82,16 +83,17 @@ local function main()
       'Unknown collection'
     )
     if a == 'forwards' then
-      require('tunnels').stopped(b)
+      require('tunnels').forget(b)
+    else
+      assert(vim.uv.fs_unlink(S.path(a, b)))
     end
-    assert(vim.uv.fs_unlink(S.path(a, b)))
     return { removed = b }
   elseif cmd == 'help' or cmd == '--help' or cmd == '-h' then
     io.write([[Graze • A lightweight, fast and native database client written in Blood.
   graze skill                            print the bundled agent skill
   graze skill install [codex|agents|claude]  install the skill
   graze [open]                          native window
-  graze connect NAME URI|-              PostgreSQL or sqlite:/path
+  graze connect NAME URI|- [FORWARD]    PostgreSQL or sqlite:/path
   graze aws NAME PROFILE REGION SECRET FIELD [FORWARD]
   graze list | schema NAME | test NAME  inspect the workspace
   graze describe NAME TABLE             columns and types
@@ -107,7 +109,7 @@ local function main()
   graze theme [mint|mocha|blood|latte]  read or change theme
   graze discover                        find local forwards
   graze forward NAME 'ssh -L … jump'    save an SSH forward
-  graze up|check|down NAME              manage the forward
+  graze up|check|reconnect|down NAME    manage the forward
   graze forget connections|scripts|forwards|runs|drafts NAME
 ]])
   else

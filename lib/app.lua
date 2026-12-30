@@ -85,7 +85,7 @@ local function task(action, name, sql, done)
   end
   return vim.system(
     args,
-    { stdin = sql, timeout = 52000 },
+    { stdin = sql, timeout = 85000 },
     vim.schedule_wrap(function(res)
       if closed then
         return
@@ -425,14 +425,15 @@ local function ask(label, options, done, value, filter)
     index = 1,
   }
 end
-local function connect(value)
+local function connect(value, forward)
   ask('Name + URI', nil, function(text)
     local name, uri = text:match('^(%S+)%s+(.+)$')
     assert(uri, 'Enter name and URI')
-    S.connection(name, uri)
+    S.connection(name, uri, forward)
     choose(name)
   end, value)
-  show('name postgres://user@localhost:5432/db   or   name sqlite:/path')
+  show(forward and 'Use the saved 127.0.0.1 port and add the database name'
+    or 'name postgres://user@localhost:5432/db   or   name sqlite:/path')
 end
 local function operate(name, action, nextStep)
   show('SSH ' .. name .. '…')
@@ -442,8 +443,13 @@ local function operate(name, action, nextStep)
       return
     end
     show(name .. (action == 'down' and ' stopped' or '   ·   ' .. table.concat(data.ports, ', ')))
-    if action == 'up' then
-      refresh()
+    if action == 'check' then
+      show(name .. ' SSH running   ·   Use Test connection to check the database')
+    elseif action ~= 'down' and s.source then
+      local current = S.get('connections', s.source, {})
+      if current.forward == name or (current.aws and current.aws.forward == name) then
+        refresh()
+      end
     end
     if nextStep then
       nextStep(data)
@@ -471,8 +477,8 @@ local function open(item)
   elseif item.kind == 'add' then
     command('Save SSH forward')
   elseif item.kind == 'forward' then
-    ask('SSH ' .. k, { 'Start', 'Stop', 'Check' }, function(op)
-      operate(k, ({ Start = 'up', Stop = 'down', Check = 'check' })[op])
+    ask('SSH ' .. k, { 'Start', 'Reconnect', 'Stop', 'Check' }, function(op)
+      operate(k, ({ Start = 'up', Reconnect = 'reconnect', Stop = 'down', Check = 'check' })[op])
     end)
   end
 end
@@ -549,7 +555,7 @@ command = function(cmd)
     ask('Start or use SSH forward', S.list('forwards'), function(name)
       local function nextStep(data)
         local function use(p)
-          connect('db' .. p .. ' postgres://127.0.0.1:' .. p .. '/')
+          connect('db' .. p .. ' postgres://127.0.0.1:' .. p .. '/', name)
         end
         if #data.ports == 1 then
           use(data.ports[1])
@@ -557,13 +563,7 @@ command = function(cmd)
           ask('Local port', vim.tbl_map(tostring, data.ports), use)
         end
       end
-      task('check', name, nil, function(data)
-        if data then
-          nextStep(data)
-        else
-          operate(name, 'up', nextStep)
-        end
-      end)
+      operate(name, 'up', nextStep)
     end)
   elseif cmd == 'Save SSH forward' then
     ask('Name + ssh', nil, function(line)
@@ -592,9 +592,12 @@ command = function(cmd)
         connect('db' .. t.port .. ' postgres://' .. t.host .. ':' .. t.port .. '/')
       end)
     end)
-  elseif cmd == 'Start forward' or cmd == 'Stop forward' then
+  elseif cmd == 'Start forward' or cmd == 'Stop forward' or cmd == 'Reconnect forward' then
     ask(cmd, S.list('forwards'), function(name)
-      operate(name, cmd == 'Start forward' and 'up' or 'down')
+      operate(
+        name,
+        cmd == 'Reconnect forward' and 'reconnect' or cmd == 'Start forward' and 'up' or 'down'
+      )
     end)
   elseif cmd == 'Recover draft' then
     saveDraft()

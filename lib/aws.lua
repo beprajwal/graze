@@ -20,8 +20,7 @@ local function validate(config, ref)
   if ref.forward then
     local p = uri:match('^postgres://[%w_.-]+@127%.0%.0%.1:(%d+)/[%w_.-]+%?sslmode=require$')
     assert(p, 'Use postgres://user@127.0.0.1:port/database?sslmode=require')
-    local forward = require('tunnels').parse(store.get('forwards', ref.forward).command)
-    assert(vim.tbl_contains(forward.ports, tonumber(p)), 'Port does not match the saved forward')
+    store.forwardPort(uri, ref.forward)
   else
     assert(
       uri:match('^postgres://[%w_.-]+@[%w_.-]+:?%d*/[%w_.-]+%?sslmode=verify%-full$'),
@@ -35,6 +34,7 @@ function M.bind(name, profile, region, secret, field, forward)
   local ref =
     { profile = profile, region = region, secret = secret, field = field, forward = forward }
   validate(config, ref)
+  config.forward = nil
   config.aws = ref
   store.put('connections', name, config)
   return { source = name, auth = 'aws' }
@@ -43,10 +43,7 @@ end
 function M.password(config)
   local ref = config.aws
   validate(config, ref)
-  if ref.forward then
-    local ok = pcall(require('tunnels').tunnel, ref.forward, 'check')
-    assert(ok, 'Start the saved forward with graze up ' .. ref.forward)
-  end
+  local session = ref.forward and require('tunnels').tunnel(ref.forward, 'ensure')
   local aws = vim.fn.exepath('aws')
   if aws == '' then
     for _, path in ipairs({ '/opt/homebrew/bin/aws', '/usr/local/bin/aws' }) do
@@ -81,6 +78,6 @@ function M.password(config)
     type(password) == 'string' and password ~= '' and not password:find('%z'),
     'AWS secret must have a nonempty JSON password field'
   )
-  return password
+  return password, session
 end
 return M

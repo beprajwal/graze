@@ -34,6 +34,6 @@ SQL
 
 ## Troubleshoot access
 
-`graze test SOURCE` runs a read-only connectivity check. `graze check FORWARD` checks a saved SSH tunnel. Start it with `graze up FORWARD` when requested or needed for the authorized connection. `graze discover` lists existing listeners without taking ownership. Leave unrelated tunnels alone.
+Use `graze test SOURCE` for a read-only, end-to-end check. `graze check FORWARD` only checks the local SSH master, which can survive a broken network path. Linked connections recover on demand after sleep. Respect a deliberately stopped forward. Use `graze up FORWARD` to resume it when requested. `graze reconnect FORWARD` replaces the session and interrupts every port on it, so reserve it for an authorized restart. Leave independently managed listeners from `graze discover` alone.
 
 Use password-free URIs. For AWS-backed connections, Graze resolves the password at query time. If authentication expires, check the named profile session and the forward. Do not print secret values, read raw connection files into chat or paste credentials into SQL. To configure a new binding, use `graze aws NAME PROFILE REGION SECRET FIELD [FORWARD]`. Managed forwards use loopback with `sslmode=require`. Direct AWS connections require `sslmode=verify-full`.

@@ -1,3 +1,4 @@
+import concurrent.futures
 import tempfile, os, json, socket, subprocess, time, secrets, contextlib
 from pathlib import Path
 def cmd(*args, **opts):
@@ -56,8 +57,9 @@ PermitOpen 127.0.0.1:{db}
     ssh=f'ssh -N -i {d}/client -p {ss}'
     graze('forward','test',f'{ssh} -L {one}:127.0.0.1:{db} -L {two}:127.0.0.1:{db} 127.0.0.1')
     graze('up','test')
+    control=next(x for x in (d/'app/sockets').iterdir() if x.is_socket())
     def close():
-        if list((d/'app/sockets').iterdir()): graze('down','test')
+        if control.is_socket(): graze('down','test')
     cleanup.callback(close)
     assert graze('check','test')['ports']==[one,two]
     print('Managed SSH with two ports running',flush=True)
@@ -67,14 +69,53 @@ PermitOpen 127.0.0.1:{db}
     assert {one,two,ext}.issubset({x['port'] for x in graze('discover')})
     print('Detected both managed ports and independent SSH forward',flush=True)
     for name,p in [('one',one),('two',two),('external',ext)]:
-        cmd('./graze','connect',name,'-',input=f'postgres://graze:{pw}@127.0.0.1:{p}/postgres')
+        link=[] if name=='external' else ['test']
+        cmd('./graze','connect',name,'-',*link,input=f'postgres://graze:{pw}@127.0.0.1:{p}/postgres')
         assert any('orders' in x['name'] for x in graze('schema',name))
         res=graze('query',name,"select count(*), sum(amount), current_setting('transaction_read_only') from orders")
         assert res['rows']==[['3','130.75','on']] and graze('result',res['id'])['rows']==res['rows']
         print(name, res['rows'],flush=True)
+    active=control.stat().st_ino
+    graze('up','test')
+    assert control.stat().st_ino==active
+    # Authentication and SQL errors must leave the shared tunnel alone.
+    graze('connect','bad',f'postgres://graze:invalid@127.0.0.1:{one}/postgres','test')
+    for args in [('test','bad'),('preview','one','SELECT 1/0')]:
+        failed=subprocess.run(['./graze',*args],capture_output=True,timeout=5)
+        assert failed.returncode and control.stat().st_ino==active
+    # Drop one listener, keeping the OpenSSH master alive. Simulate the
+    # pre-login timeout seen after sleep with a loopback server that stalls.
+    cmd('ssh','-S',control,'-O','cancel','-L',f'127.0.0.1:{one}:127.0.0.1:{db}','127.0.0.1')
+    wait(one,False)
+    with socket.socket() as stalled:
+        stalled.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        stalled.bind(('127.0.0.1',one))
+        stalled.listen()
+        stalled.settimeout(6)
+        graze('check','test')
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            recovery=pool.submit(graze,'test','one')
+            conn,_=stalled.accept()
+            stalled.close()
+            with conn:
+                assert recovery.result(timeout=18)['ok']
+    assert graze('test','two')['ok']
+    print('Recovered from an unresponsive tunnel with a live control socket',flush=True)
+    # Simulate OpenSSH exiting independently and leaving an orphan socket.
+    cmd('ssh','-S',control,'-O','exit','127.0.0.1')
+    wait(one,False)
+    with socket.socket(socket.AF_UNIX) as stale:
+        stale.bind(str(control))
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        assert all(r['ok'] for r in pool.map(lambda n:graze('test',n),['one','two']))
+    print('Concurrent connections recovered a dead SSH master',flush=True)
+    graze('reconnect','test')
+    assert graze('test','one')['ok']
     graze('down','test')
     wait(one,False)
     wait(two,False)
+    paused=subprocess.run(['./graze','test','one'],capture_output=True,text=True,timeout=5)
+    assert paused.returncode and 'graze up test' in paused.stderr and not control.exists()
     assert graze('preview','external','select 1')['rows']==[['1']]
     print('Managed ports closed, independent connection still works')
 print('Temporary test database, SSH servers and keys cleaned up')

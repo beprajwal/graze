@@ -82,13 +82,24 @@ function M.publish(data)
   M.trim('runs', 30)
   return data
 end
-function M.connection(name, uri)
+function M.forwardPort(uri, name)
+  local authority = uri:gsub('^postgresql://', 'postgres://'):match('^postgres://([^/?]+)')
+  local host = authority and authority:gsub('^[^@]+@', '')
+  local port = host and host:match('^127%.0%.0%.1:(%d+)$')
+  assert(port, 'Use 127.0.0.1 and the saved local port')
+  local forward = require('tunnels').parse(M.get('forwards', name).command)
+  assert(vim.tbl_contains(forward.ports, tonumber(port)), 'Port does not match the saved forward')
+end
+function M.connection(name, uri, forward)
+  if forward then
+    M.forwardPort(uri, forward)
+  end
   if uri:match('^postgresql?://') or uri:match('^postgres://') then
     assert(uri:match('://[^/?%s]+') and not uri:find('%s'), 'Invalid PostgreSQL URI')
     for k in uri:gmatch('[?&]([^=]+)=') do
       assert(k == 'sslmode' or k == 'application_name', 'Unsupported connection option')
     end
-    M.put('connections', name, { driver = 'PostgreSQL', uri = uri })
+    M.put('connections', name, { driver = 'PostgreSQL', uri = uri, forward = forward })
   elseif uri:sub(1, 7) == 'sqlite:' then
     local file = uri:sub(8):gsub('^~/', base .. '/')
     assert(file ~= '', 'Missing SQLite path')
